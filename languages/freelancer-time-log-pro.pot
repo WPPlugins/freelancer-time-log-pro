@@ -1,0 +1,79 @@
+# Copyright (C) 2026 Fred van der Meijde - WP Freelancer
+# This file is distributed under the GPLv2 or later.
+msgid ""
+msgstr ""
+"Project-Id-Version: Freelancer Time Log Pro 1.0.2
+"
+"Report-Msgid-Bugs-To: https://www.alentejowebdesign.nl/\n"
+"POT-Creation-Date: 2026-02-04 17:10+0000\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+#: freelancer-time-log-pro.php
+msgid "Time Tracker"
+msgstr ""
+
+#: freelancer-time-log-pro.php
+msgid "Entries"
+msgstr ""
+
+#: freelancer-time-log-pro.php
+msgid "Projects"
+msgstr ""
+
+#: freelancer-time-log-pro.php
+msgid "Start"
+msgstr ""
+
+#: freelancer-time-log-pro.php
+msgid "Stop"
+msgstr ""
+
+#: freelancer-time-log-pro.php
+msgid "Save"
+msgstr ""
+
+#: freelancer-time-log-pro.php
+msgid "Cancel"
+msgstr ""
+
+#: freelancer-time-log-pro.php
+msgid "Saving…"
+msgstr ""
+
+#: freelancer-time-log-pro.php
+msgid "Delete this entry?"
+msgstr ""
+
+#: freelancer-time-log-pro.php
+msgid "Delete ALL entries for this user?"
+msgstr ""
+
+#: freelancer-time-log-pro.php
+msgid "Delete all entries for this project?"
+msgstr ""
+
+#: freelancer-time-log-pro.php
+msgid "Project totals"
+msgstr ""
+
+#: freelancer-time-log-pro.php
+msgid "Client totals"
+msgstr ""
+
+#: freelancer-time-log-pro.php
+msgid "Export CSV (all)"
+msgstr ""
+
+#: freelancer-time-log-pro.php
+msgid "Remove"
+msgstr ""
+
+#: freelancer-time-log-pro.php
+msgid "Delete all entries"
+msgstr ""
+
+#: freelancer-time-log-pro.php
+msgid "No client totals yet."
+msgstr ""
