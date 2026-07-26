@@ -4,7 +4,7 @@ Tags: time tracking, time tracker, admin bar, invoicing, freelancers
 Requires at least: 6.0
 Tested up to: 7.0
 Requires PHP: 7.4
-Stable tag: 1.1.0
+Stable tag: 1.1.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -56,8 +56,14 @@ No. The database, option names and text domain are unchanged. Existing entries g
 
 == Changelog ==
 
+= 1.1.1 =
+* New: Export is now its own tab where you pick the project or client and the format, and export directly to a formatted Excel (.xlsx) file — hours, rate and amount stay real numbers, so no more CSV column juggling. CSV is still available.
+* New: Settings is now its own tab with only the currency and default-rate card; projects stay on the Projects tab.
+* Changed: the Guard mascot sits in the sidebar with the "Guard says" note as a separate card below it, matching the daneGuard / HelpGuard layout.
+* Fixed: admin notices from other plugins no longer appear inside the Entries card.
+
 = 1.1.0 =
-* New: TimeGuard interface for the Entries and Projects screens.
+* New: TimeGuard interface for the Entries and Projects screens, with a Guard-style navy sidebar (Tracking and System groups) and metric cards matching the daneGuard / HelpGuard family.
 * New: hourly rate per project, billable flag per entry, automatic earnings.
 * New: add time entries manually, without using the timer.
 * New: tags on entries, week/month/all-time filtering and pagination.
@@ -83,6 +89,9 @@ No. The database, option names and text domain are unchanged. Existing entries g
 * Initial public release.
 
 == Upgrade Notice ==
+
+= 1.1.1 =
+Separate Settings tab, mascot and quote layout, and admin notices moved out of the Entries card.
 
 = 1.1.0 =
 Interface overhaul plus rates and earnings. Fixes the broken "Add project" button and prevents time loss on failed saves. Your existing entries and settings are kept.

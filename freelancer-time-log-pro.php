@@ -3,7 +3,7 @@
  * Plugin Name: TimeGuard - Freelancer Time Log Pro
  * Plugin URI:  https://www.alentejowebdesign.nl/
  * Description: A lightweight and efficient time tracker for freelancers to log, manage, and review working hours, rates and earnings.
- * Version:     1.1.0
+ * Version:     1.1.1
  * Requires at least: 6.0
  * Requires PHP: 7.4
  * Author:      Fred van der Meijde - Alentejo Webdesign
@@ -21,7 +21,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 if ( ! defined( 'FRTLP_VERSION' ) ) {
-	define( 'FRTLP_VERSION', '1.1.0' );
+	define( 'FRTLP_VERSION', '1.1.1' );
 }
 
 if ( ! defined( 'FRTLP_FILE' ) ) {
@@ -66,6 +66,8 @@ class FRTLP_Time_Tracker {
 	private $hooks = array(
 		'entries'  => '',
 		'projects' => '',
+		'settings' => '',
+		'export'   => '',
 	);
 
 	/**
@@ -556,7 +558,7 @@ class FRTLP_Time_Tracker {
 		wp_safe_redirect(
 			add_query_arg(
 				array(
-					'page'        => 'frtlp-tlog-projects',
+					'page'        => 'frtlp-tlog-settings',
 					'frtlp_rated' => $updated,
 				),
 				admin_url( 'admin.php' )
@@ -722,6 +724,24 @@ class FRTLP_Time_Tracker {
 			'frtlp-tlog-projects',
 			array( $this, 'projects_page' )
 		);
+
+		$this->hooks['export'] = add_submenu_page(
+			'frtlp-tlog',
+			__( 'Export', 'freelancer-time-log-pro' ),
+			__( 'Export', 'freelancer-time-log-pro' ),
+			'read',
+			'frtlp-tlog-export',
+			array( $this, 'export_page' )
+		);
+
+		$this->hooks['settings'] = add_submenu_page(
+			'frtlp-tlog',
+			__( 'Settings', 'freelancer-time-log-pro' ),
+			__( 'Settings', 'freelancer-time-log-pro' ),
+			'manage_options',
+			'frtlp-tlog-settings',
+			array( $this, 'settings_page' )
+		);
 	}
 
 	/**
@@ -729,7 +749,7 @@ class FRTLP_Time_Tracker {
 	 */
 	public function register_settings() {
 		register_setting(
-			'frtlp_tlog_settings',
+			'frtlp_tlog_projects_group',
 			self::OPTION_PROJECTS,
 			array(
 				'type'              => 'array',
@@ -739,7 +759,7 @@ class FRTLP_Time_Tracker {
 		);
 
 		register_setting(
-			'frtlp_tlog_settings',
+			'frtlp_tlog_settings_group',
 			self::OPTION_SETTINGS,
 			array(
 				'type'              => 'array',
@@ -1596,8 +1616,29 @@ class FRTLP_Time_Tracker {
 		$user_id = get_current_user_id();
 		$table   = $this->table();
 
+		// Accept either the new combined "target" field (from the Export screen)
+		// or the legacy scope/value pair (from the quick links).
 		$scope = isset( $_GET['scope'] ) ? sanitize_key( wp_unslash( $_GET['scope'] ) ) : 'all';
 		$val   = isset( $_GET['value'] ) ? sanitize_text_field( wp_unslash( $_GET['value'] ) ) : '';
+
+		if ( isset( $_GET['target'] ) ) {
+			$target = sanitize_text_field( wp_unslash( $_GET['target'] ) );
+			if ( 0 === strpos( $target, 'project|' ) ) {
+				$scope = 'project';
+				$val   = (string) substr( $target, 8 );
+			} elseif ( 0 === strpos( $target, 'client|' ) ) {
+				$scope = 'client';
+				$val   = (string) substr( $target, 7 );
+			} else {
+				$scope = 'all';
+				$val   = '';
+			}
+		}
+
+		$format = isset( $_GET['format'] ) ? sanitize_key( wp_unslash( $_GET['format'] ) ) : 'csv';
+		if ( ! in_array( $format, array( 'csv', 'xlsx' ), true ) ) {
+			$format = 'csv';
+		}
 
 		$rows          = array();
 		$filename_part = 'all';
@@ -1619,33 +1660,21 @@ class FRTLP_Time_Tracker {
 			$rows = $wpdb->get_results( $wpdb->prepare( "SELECT * FROM {$table} WHERE user_id = %d ORDER BY created_at_gmt ASC", $user_id ), ARRAY_A );
 		}
 
-		$filename = 'timeguard-' . $filename_part . '-' . gmdate( 'Y-m-d' ) . '.csv';
-
-		nocache_headers();
-		header( 'Content-Type: text/csv; charset=utf-8' );
-		header( 'Content-Disposition: attachment; filename="' . sanitize_file_name( $filename ) . '"' );
-
-		$out = fopen( 'php://output', 'w' ); // phpcs:ignore WordPress.WP.AlternativeFunctions
-
-		fputcsv(
-			$out,
-			array(
-				__( 'Date', 'freelancer-time-log-pro' ),
-				__( 'Client', 'freelancer-time-log-pro' ),
-				__( 'Project', 'freelancer-time-log-pro' ),
-				__( 'Tag', 'freelancer-time-log-pro' ),
-				__( 'Ticket', 'freelancer-time-log-pro' ),
-				__( 'Description', 'freelancer-time-log-pro' ),
-				__( 'Duration (HH:MM:SS)', 'freelancer-time-log-pro' ),
-				__( 'Duration (seconds)', 'freelancer-time-log-pro' ),
-				__( 'Billable', 'freelancer-time-log-pro' ),
-				__( 'Hourly rate', 'freelancer-time-log-pro' ),
-				__( 'Amount', 'freelancer-time-log-pro' ),
-				__( 'Started (UTC)', 'freelancer-time-log-pro' ),
-				__( 'Ended (UTC)', 'freelancer-time-log-pro' ),
-			)
+		$header = array(
+			__( 'Date', 'freelancer-time-log-pro' ),
+			__( 'Client', 'freelancer-time-log-pro' ),
+			__( 'Project', 'freelancer-time-log-pro' ),
+			__( 'Tag', 'freelancer-time-log-pro' ),
+			__( 'Ticket', 'freelancer-time-log-pro' ),
+			__( 'Description', 'freelancer-time-log-pro' ),
+			__( 'Duration', 'freelancer-time-log-pro' ),
+			__( 'Hours', 'freelancer-time-log-pro' ),
+			__( 'Billable', 'freelancer-time-log-pro' ),
+			__( 'Rate', 'freelancer-time-log-pro' ),
+			__( 'Amount', 'freelancer-time-log-pro' ),
 		);
 
+		$data = array();
 		foreach ( $rows as $r ) {
 			$client_name = '';
 			if ( ! empty( $r['client_user_id'] ) ) {
@@ -1656,29 +1685,152 @@ class FRTLP_Time_Tracker {
 			$seconds  = (int) $r['duration_seconds'];
 			$rate     = (float) ( $r['hourly_rate'] ?? 0 );
 			$billable = ! isset( $r['billable'] ) || (int) $r['billable'];
-			$amount   = $billable ? round( ( $seconds / 3600 ) * $rate, 2 ) : 0;
+			$amount   = $billable ? round( ( $seconds / 3600 ) * $rate, 2 ) : 0.0;
+			$hours    = round( $seconds / 3600, 2 );
 
-			fputcsv(
-				$out,
-				array(
-					get_date_from_gmt( gmdate( 'Y-m-d H:i:s', (int) $r['created_at_gmt'] ), 'Y-m-d' ),
-					$client_name,
-					(string) ( $r['project'] ?? '' ),
-					(string) ( $r['tag'] ?? '' ),
-					(string) ( $r['ticket'] ?? '' ),
-					(string) ( $r['description'] ?? '' ),
-					$this->fmt_duration( $seconds ),
-					$seconds,
-					$billable ? 'yes' : 'no',
-					number_format( $rate, 2, '.', '' ),
-					number_format( $amount, 2, '.', '' ),
-					gmdate( 'Y-m-d H:i:s', (int) $r['started_at_gmt'] ),
-					gmdate( 'Y-m-d H:i:s', (int) $r['ended_at_gmt'] ),
-				)
+			$data[] = array(
+				get_date_from_gmt( gmdate( 'Y-m-d H:i:s', (int) $r['created_at_gmt'] ), get_option( 'date_format' ) ),
+				$client_name,
+				(string) ( $r['project'] ?? '' ),
+				(string) ( $r['tag'] ?? '' ),
+				(string) ( $r['ticket'] ?? '' ),
+				(string) ( $r['description'] ?? '' ),
+				$this->fmt_hm( $seconds ),
+				$hours,
+				$billable ? __( 'yes', 'freelancer-time-log-pro' ) : __( 'no', 'freelancer-time-log-pro' ),
+				round( $rate, 2 ),
+				$amount,
 			);
 		}
 
+		// Columns 7 (Hours), 9 (Rate) and 10 (Amount) are real numbers.
+		$numeric = array( 7, 9, 10 );
+
+		if ( 'xlsx' === $format && class_exists( 'ZipArchive' ) ) {
+			$this->stream_xlsx( 'timeguard-' . $filename_part . '-' . gmdate( 'Y-m-d' ) . '.xlsx', $header, $data, $numeric );
+		}
+
+		$filename = 'timeguard-' . $filename_part . '-' . gmdate( 'Y-m-d' ) . '.csv';
+
+		nocache_headers();
+		header( 'Content-Type: text/csv; charset=utf-8' );
+		header( 'Content-Disposition: attachment; filename="' . sanitize_file_name( $filename ) . '"' );
+
+		$out = fopen( 'php://output', 'w' ); // phpcs:ignore WordPress.WP.AlternativeFunctions
+		fputcsv( $out, $header );
+
+		foreach ( $data as $row ) {
+			foreach ( $numeric as $i ) {
+				$row[ $i ] = number_format( (float) $row[ $i ], 2, '.', '' );
+			}
+			fputcsv( $out, $row );
+		}
+
 		fclose( $out ); // phpcs:ignore WordPress.WP.AlternativeFunctions
+		exit;
+	}
+
+	/**
+	 * Escape a value for inline XLSX XML.
+	 *
+	 * @param string $v Value.
+	 */
+	private function xlsx_esc( string $v ): string {
+		return str_replace(
+			array( '&', '<', '>' ),
+			array( '&amp;', '&lt;', '&gt;' ),
+			$v
+		);
+	}
+
+	/**
+	 * Stream a styled .xlsx workbook and exit.
+	 *
+	 * A minimal, dependency-free writer: the file is a ZIP of the handful of
+	 * XML parts Excel needs. Header row is bold and frozen, an autofilter is
+	 * applied, and the numeric columns carry a 0.00 number format so totals
+	 * work without touching a single column.
+	 *
+	 * @param string $filename Download filename.
+	 * @param array  $header   Header labels.
+	 * @param array  $data     Row data.
+	 * @param array  $numeric  Zero-based indexes of numeric columns.
+	 */
+	private function stream_xlsx( string $filename, array $header, array $data, array $numeric ): void {
+		$col = static function ( $i ) {
+			$s = '';
+			++$i;
+			while ( $i > 0 ) {
+				$m = ( $i - 1 ) % 26;
+				$s = chr( 65 + $m ) . $s;
+				$i = (int) ( ( $i - $m ) / 26 );
+			}
+			return $s;
+		};
+
+		$numeric = array_flip( $numeric );
+		$last_col = $col( count( $header ) - 1 );
+
+		// Header row.
+		$sheet = '<row r="1">';
+		foreach ( $header as $c => $label ) {
+			$sheet .= '<c r="' . $col( $c ) . '1" t="inlineStr" s="1"><is><t xml:space="preserve">' . $this->xlsx_esc( (string) $label ) . '</t></is></c>';
+		}
+		$sheet .= '</row>';
+
+		// Data rows.
+		$rownum = 2;
+		foreach ( $data as $row ) {
+			$sheet .= '<row r="' . $rownum . '">';
+			foreach ( $row as $c => $val ) {
+				$ref = $col( $c ) . $rownum;
+				if ( isset( $numeric[ $c ] ) ) {
+					$sheet .= '<c r="' . $ref . '" s="2"><v>' . number_format( (float) $val, 2, '.', '' ) . '</v></c>';
+				} else {
+					$sheet .= '<c r="' . $ref . '" t="inlineStr"><is><t xml:space="preserve">' . $this->xlsx_esc( (string) $val ) . '</t></is></c>';
+				}
+			}
+			$sheet .= '</row>';
+			++$rownum;
+		}
+
+		$widths = array( 13, 20, 20, 12, 10, 60, 10, 9, 10, 10, 11 );
+		$cols   = '';
+		foreach ( $header as $c => $label ) {
+			$w      = isset( $widths[ $c ] ) ? $widths[ $c ] : 14;
+			$cols  .= '<col min="' . ( $c + 1 ) . '" max="' . ( $c + 1 ) . '" width="' . $w . '" customWidth="1"/>';
+		}
+
+		$xml_decl     = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
+		$content_types = $xml_decl . '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>';
+		$rels         = $xml_decl . '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>';
+		$workbook     = $xml_decl . '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="TimeGuard" sheetId="1" r:id="rId1"/></sheets></workbook>';
+		$wb_rels      = $xml_decl . '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>';
+		$styles       = $xml_decl . '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border/></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="3"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/><xf numFmtId="2" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>';
+		$worksheet    = $xml_decl . '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols>' . $cols . '</cols><sheetData>' . $sheet . '</sheetData><autoFilter ref="A1:' . $last_col . $rownum . '"/></worksheet>';
+
+		$tmp = wp_tempnam( $filename );
+		$zip = new ZipArchive();
+
+		if ( true !== $zip->open( $tmp, ZipArchive::OVERWRITE ) ) {
+			wp_die( esc_html__( 'Could not create the Excel file. Try CSV instead.', 'freelancer-time-log-pro' ) );
+		}
+
+		$zip->addFromString( '[Content_Types].xml', $content_types );
+		$zip->addFromString( '_rels/.rels', $rels );
+		$zip->addFromString( 'xl/workbook.xml', $workbook );
+		$zip->addFromString( 'xl/_rels/workbook.xml.rels', $wb_rels );
+		$zip->addFromString( 'xl/styles.xml', $styles );
+		$zip->addFromString( 'xl/worksheets/sheet1.xml', $worksheet );
+		$zip->close();
+
+		nocache_headers();
+		header( 'Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' );
+		header( 'Content-Disposition: attachment; filename="' . sanitize_file_name( $filename ) . '"' );
+		header( 'Content-Length: ' . filesize( $tmp ) );
+
+		readfile( $tmp ); // phpcs:ignore WordPress.WP.AlternativeFunctions
+		wp_delete_file( $tmp );
 		exit;
 	}
 
@@ -1697,7 +1849,9 @@ class FRTLP_Time_Tracker {
 	private function page_header( string $icon, string $title, string $subtitle, string $action = '' ): void {
 		echo '<div class="tg-page-head">';
 		echo '<div class="tg-page-head-left">';
-		echo '<span class="tg-page-icon dashicons ' . esc_attr( $icon ) . '"></span>';
+		if ( '' !== $icon ) {
+			echo '<span class="tg-page-icon dashicons ' . esc_attr( $icon ) . '"></span>';
+		}
 		echo '<div><h1 class="tg-page-title">' . esc_html( $title ) . '</h1>';
 		echo '<p class="tg-page-sub">' . esc_html( $subtitle ) . '</p></div>';
 		echo '</div>';
@@ -1719,6 +1873,125 @@ class FRTLP_Time_Tracker {
 		$idx    = hexdec( substr( md5( $seed ), 0, 2 ) ) % count( $colors );
 
 		return $colors[ $idx ];
+	}
+
+	/**
+	 * Inline stroke icon in the Guard family style.
+	 *
+	 * @param string $name Icon name.
+	 * @param int    $size Pixel size.
+	 */
+	private function icon( string $name, int $size = 18 ): string {
+		$paths = array(
+			'clock'     => '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+			'portfolio' => '<path d="M21 8v12H3V8"/><path d="M1 3h22v5H1z"/><path d="M10 12h4"/>',
+			'gear'      => '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1 1.55V21a2 2 0 1 1-4 0v-.09a1.7 1.7 0 0 0-1-1.55 1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.7 1.7 0 0 0 .34-1.87 1.7 1.7 0 0 0-1.55-1H3a2 2 0 1 1 0-4h.09a1.7 1.7 0 0 0 1.55-1 1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.7 1.7 0 0 0 1.87.34h.01a1.7 1.7 0 0 0 1-1.55V3a2 2 0 1 1 4 0v.09a1.7 1.7 0 0 0 1 1.55h.01a1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.7 1.7 0 0 0-.34 1.87v.01a1.7 1.7 0 0 0 1.55 1H21a2 2 0 1 1 0 4h-.09a1.7 1.7 0 0 0-1.55 1z"/>',
+			'download'  => '<path d="M12 4v10"/><path d="m8 11 4 4 4-4"/><path d="M5 19h14"/>',
+			'shield'    => '<path d="M12 3l8 3v6c0 4.5-3.2 7.8-8 9-4.8-1.2-8-4.5-8-9V6l8-3z"/><path d="m9 12 2 2 4-4"/>',
+			'chart'     => '<path d="M4 20V10"/><path d="M10 20V4"/><path d="M16 20v-6"/><path d="M22 20H2"/>',
+			'check'     => '<circle cx="12" cy="12" r="9"/><path d="m8.5 12 2.5 2.5 5-5"/>',
+			'money'     => '<circle cx="12" cy="12" r="9"/><path d="M15 9.2a3.6 3.6 0 1 0 0 5.6"/><path d="M8 11h5"/><path d="M8 13.5h5"/>',
+			'plus'      => '<path d="M12 5v14"/><path d="M5 12h14"/>',
+		);
+
+		$d = isset( $paths[ $name ] ) ? $paths[ $name ] : $paths['shield'];
+
+		return '<svg width="' . (int) $size . '" height="' . (int) $size . '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' . $d . '</svg>';
+	}
+
+	/**
+	 * Open the Guard-style app shell: dark sidebar + main column.
+	 *
+	 * @param string $active Active nav key (entries|projects).
+	 */
+	private function render_shell_open( string $active ): void {
+		// WordPress relocates admin notices to just before .wp-header-end.
+		// Without this marker they are injected after our first <h1>, which
+		// drops unrelated plugin notices inside the hero card.
+		echo '<hr class="wp-header-end" />';
+
+		$entries_url  = admin_url( 'admin.php?page=frtlp-tlog' );
+		$projects_url = admin_url( 'admin.php?page=frtlp-tlog-projects' );
+		$export_url   = admin_url( 'admin.php?page=frtlp-tlog-export' );
+
+		echo '<div class="tg-app">';
+
+		echo '<aside class="tg-side" aria-label="' . esc_attr__( 'TimeGuard navigation', 'freelancer-time-log-pro' ) . '">';
+		echo '<div class="tg-side-inner">';
+
+		// Brand.
+		echo '<div class="tg-side-brand">';
+		echo '<span class="tg-side-logo">' . $this->icon( 'shield', 22 ) . '</span>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+		echo '<span class="tg-side-name">TimeGuard <span class="tg-side-ver">v' . esc_html( FRTLP_VERSION ) . '</span></span>';
+		echo '</div>';
+
+		// Tracking group.
+		echo '<div class="tg-nav-label">' . esc_html__( 'Tracking', 'freelancer-time-log-pro' ) . '</div>';
+		echo '<nav class="tg-nav">';
+		printf(
+			'<a class="tg-nav-a%s" href="%s"%s>%s<span>%s</span></a>',
+			'entries' === $active ? ' is-active' : '',
+			esc_url( $entries_url ),
+			'entries' === $active ? ' aria-current="page"' : '',
+			$this->icon( 'clock' ), // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+			esc_html__( 'Entries', 'freelancer-time-log-pro' )
+		);
+
+		if ( $this->can_manage() ) {
+			printf(
+				'<a class="tg-nav-a%s" href="%s"%s>%s<span>%s</span></a>',
+				'projects' === $active ? ' is-active' : '',
+				esc_url( $projects_url ),
+				'projects' === $active ? ' aria-current="page"' : '',
+				$this->icon( 'portfolio' ), // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+				esc_html__( 'Projects', 'freelancer-time-log-pro' )
+			);
+		}
+		echo '</nav>';
+
+		// System group.
+		echo '<div class="tg-nav-label">' . esc_html__( 'System', 'freelancer-time-log-pro' ) . '</div>';
+		echo '<nav class="tg-nav">';
+		printf(
+			'<a class="tg-nav-a%s" href="%s"%s>%s<span>%s</span></a>',
+			'export' === $active ? ' is-active' : '',
+			esc_url( $export_url ),
+			'export' === $active ? ' aria-current="page"' : '',
+			$this->icon( 'download' ), // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+			esc_html__( 'Export', 'freelancer-time-log-pro' )
+		);
+		if ( $this->can_manage() ) {
+			printf(
+				'<a class="tg-nav-a%s" href="%s"%s>%s<span>%s</span></a>',
+				'settings' === $active ? ' is-active' : '',
+				esc_url( admin_url( 'admin.php?page=frtlp-tlog-settings' ) ),
+				'settings' === $active ? ' aria-current="page"' : '',
+				$this->icon( 'gear' ), // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+				esc_html__( 'Settings', 'freelancer-time-log-pro' )
+			);
+		}
+		echo '</nav>';
+
+		// The Guard: the family mascot, always returns.
+		echo '<div class="tg-side-guard">';
+		echo '<img class="tg-side-dog" src="' . esc_url( plugin_dir_url( FRTLP_FILE ) . 'img/guard.webp' ) . '" alt="' . esc_attr__( 'The Guard', 'freelancer-time-log-pro' ) . '" loading="lazy" />';
+		echo '</div>';
+
+		echo '</div>'; // .tg-side-inner
+
+		// Guard quote card, below the sidebar.
+		echo '<div class="tg-side-quote-out"><strong><span class="tg-paw">&#128062;</span> ' . esc_html__( 'Guard says:', 'freelancer-time-log-pro' ) . '</strong> <em>' . esc_html__( 'Track it, or it never happened.', 'freelancer-time-log-pro' ) . '</em></div>';
+
+		echo '</aside>';
+
+		echo '<div class="tg-main">';
+	}
+
+	/**
+	 * Close the app shell (main + app).
+	 */
+	private function render_shell_close(): void {
+		echo '</div></div>';
 	}
 
 	/**
@@ -1799,6 +2072,8 @@ class FRTLP_Time_Tracker {
 		echo '<div class="wrap tg-wrap">';
 		settings_errors( self::OPTION_PROJECTS );
 
+		$this->render_shell_open( 'entries' );
+
 		$this->page_header(
 			'dashicons-clock',
 			__( 'Entries', 'freelancer-time-log-pro' ),
@@ -1832,14 +2107,14 @@ class FRTLP_Time_Tracker {
 
 		$cards = array(
 			array(
-				'icon'  => 'dashicons-clock',
+				'ic'    => 'clock',
 				'tone'  => 'blue',
 				'label' => __( 'Total Time', 'freelancer-time-log-pro' ),
 				'value' => $this->fmt_hm( $total_seconds ),
 				'sub'   => $period_labels[ $period ],
 			),
 			array(
-				'icon'  => 'dashicons-yes-alt',
+				'ic'    => 'check',
 				'tone'  => 'green',
 				'label' => __( 'Billable Time', 'freelancer-time-log-pro' ),
 				'value' => $this->fmt_hm( $billable_seconds ),
@@ -1847,14 +2122,14 @@ class FRTLP_Time_Tracker {
 				'sub'   => sprintf( __( '%d%% of total', 'freelancer-time-log-pro' ), $billable_pct ),
 			),
 			array(
-				'icon'  => 'dashicons-money-alt',
+				'ic'    => 'money',
 				'tone'  => 'amber',
 				'label' => __( 'Earnings', 'freelancer-time-log-pro' ),
 				'value' => $this->fmt_money( $earnings ),
 				'sub'   => $period_labels[ $period ],
 			),
 			array(
-				'icon'  => 'dashicons-chart-pie',
+				'ic'    => 'chart',
 				'tone'  => 'purple',
 				'label' => __( 'Entries', 'freelancer-time-log-pro' ),
 				'value' => (string) $entry_count,
@@ -1862,15 +2137,16 @@ class FRTLP_Time_Tracker {
 			),
 		);
 
-		echo '<div class="tg-stats">';
+		echo '<div class="tg-metric-grid">';
 		foreach ( $cards as $c ) {
-			echo '<div class="tg-stat">';
-			echo '<span class="tg-stat-icon tg-tone-' . esc_attr( $c['tone'] ) . ' dashicons ' . esc_attr( $c['icon'] ) . '"></span>';
-			echo '<div class="tg-stat-body">';
-			echo '<div class="tg-stat-label">' . esc_html( $c['label'] ) . '</div>';
-			echo '<div class="tg-stat-value">' . esc_html( $c['value'] ) . '</div>';
-			echo '<div class="tg-stat-sub">' . esc_html( $c['sub'] ) . '</div>';
-			echo '</div></div>';
+			echo '<div class="tg-card tg-metric">';
+			echo '<span class="tg-metric-title">' . esc_html( $c['label'] ) . '</span>';
+			echo '<div class="tg-metric-body">';
+			echo '<span class="tg-metric-disc tg-tone-' . esc_attr( $c['tone'] ) . '">' . $this->icon( $c['ic'], 24 ) . '</span>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+			echo '<div class="tg-metric-copy">';
+			echo '<span class="tg-metric-value">' . esc_html( $c['value'] ) . '</span>';
+			echo '<span class="tg-metric-foot"><span class="tg-dot tg-dot-' . esc_attr( $c['tone'] ) . '"></span>' . esc_html( $c['sub'] ) . '</span>';
+			echo '</div></div></div>';
 		}
 		echo '</div>';
 
@@ -1992,6 +2268,8 @@ class FRTLP_Time_Tracker {
 		echo '<a class="tg-btn tg-btn-ghost" href="' . esc_url( wp_nonce_url( admin_url( 'admin-post.php?action=frtlp_tlog_export_csv&scope=all' ), 'frtlp_tlog_export_csv' ) ) . '"><span class="dashicons dashicons-download"></span>' . esc_html__( 'Export CSV (all)', 'freelancer-time-log-pro' ) . '</a>';
 		echo '<button type="button" class="tg-btn tg-btn-danger-link" id="awd-ttt-delete-all" data-user="' . esc_attr( (string) $user_id ) . '">' . esc_html__( 'Delete all entries', 'freelancer-time-log-pro' ) . '</button>';
 		echo '</div>';
+
+		$this->render_shell_close();
 
 		$this->render_manual_entry_modal();
 
@@ -2203,6 +2481,8 @@ class FRTLP_Time_Tracker {
 		echo '<div class="wrap tg-wrap">';
 		settings_errors( self::OPTION_PROJECTS );
 
+		$this->render_shell_open( 'projects' );
+
 		$this->page_header(
 			'dashicons-portfolio',
 			__( 'Projects', 'freelancer-time-log-pro' ),
@@ -2214,7 +2494,7 @@ class FRTLP_Time_Tracker {
 		?>
 
 		<form method="post" action="options.php" id="tg-projects-form">
-			<?php settings_fields( 'frtlp_tlog_settings' ); ?>
+			<?php settings_fields( 'frtlp_tlog_projects_group' ); ?>
 
 			<div class="tg-card">
 				<div class="tg-table-scroll">
@@ -2323,8 +2603,61 @@ class FRTLP_Time_Tracker {
 				</div>
 			</div>
 
+			<p class="tg-savebar">
+				<button type="submit" class="tg-btn tg-btn-primary tg-btn-lg"><?php esc_html_e( 'Save changes', 'freelancer-time-log-pro' ); ?></button>
+				<span class="tg-muted tg-savehint"><?php esc_html_e( 'Rows without a client or a project name are skipped.', 'freelancer-time-log-pro' ); ?></span>
+			</p>
+		</form>
+		</div><!-- .tg-main -->
+		</div><!-- .tg-app -->
+		</div><!-- .wrap -->
+		<?php
+	}
+
+	/**
+	 * Settings screen: currency and default rate only. Projects live on their
+	 * own tab.
+	 */
+	public function settings_page() {
+		if ( ! $this->can_manage() ) {
+			wp_die( esc_html__( 'Not allowed.', 'freelancer-time-log-pro' ) );
+		}
+
+		$settings = $this->get_settings();
+
+		echo '<div class="wrap tg-wrap">';
+		settings_errors( self::OPTION_SETTINGS );
+
+		$this->render_shell_open( 'settings' );
+
+		$this->page_header(
+			'',
+			__( 'Settings', 'freelancer-time-log-pro' ),
+			__( 'Set your currency and the default rate for new projects.', 'freelancer-time-log-pro' )
+		);
+
+		// Result notice after applying rates.
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only message after a nonce-checked redirect.
+		if ( isset( $_GET['frtlp_rated'] ) ) {
+			$rated = absint( wp_unslash( $_GET['frtlp_rated'] ) );
+			printf(
+				'<div class="notice notice-success is-dismissible"><p>%s</p></div>',
+				esc_html(
+					sprintf(
+						/* translators: %d: number of updated entries */
+						_n( '%d entry updated with its project rate.', '%d entries updated with their project rate.', $rated, 'freelancer-time-log-pro' ),
+						$rated
+					)
+				)
+			);
+		}
+		?>
+
+		<form method="post" action="options.php">
+			<?php settings_fields( 'frtlp_tlog_settings_group' ); ?>
+
 			<div class="tg-card tg-card-pad">
-				<h2 class="tg-section-title"><?php esc_html_e( 'Settings', 'freelancer-time-log-pro' ); ?></h2>
+				<h2 class="tg-section-title"><?php esc_html_e( 'Currency and rates', 'freelancer-time-log-pro' ); ?></h2>
 				<div class="tg-grid-2">
 					<div>
 						<label class="awd-ttt-label" for="tg-currency"><?php esc_html_e( 'Currency symbol', 'freelancer-time-log-pro' ); ?></label>
@@ -2339,22 +2672,114 @@ class FRTLP_Time_Tracker {
 							value="<?php echo esc_attr( number_format( (float) $settings['default_rate'], 2, '.', '' ) ); ?>" />
 					</div>
 				</div>
-
-				<p class="tg-apply-rates">
-					<a class="tg-btn tg-btn-ghost" href="<?php echo esc_url( wp_nonce_url( admin_url( 'admin-post.php?action=frtlp_tlog_apply_rates' ), 'frtlp_tlog_apply_rates' ) ); ?>">
-						<span class="dashicons dashicons-update"></span><?php esc_html_e( 'Apply rates to entries without a rate', 'freelancer-time-log-pro' ); ?>
-					</a>
-					<span class="tg-muted tg-savehint"><?php esc_html_e( 'Save your rates first. Entries that already have a rate are left untouched.', 'freelancer-time-log-pro' ); ?></span>
-				</p>
 			</div>
 
 			<p class="tg-savebar">
 				<button type="submit" class="tg-btn tg-btn-primary tg-btn-lg"><?php esc_html_e( 'Save changes', 'freelancer-time-log-pro' ); ?></button>
-				<span class="tg-muted tg-savehint"><?php esc_html_e( 'Rows without a client or a project name are skipped.', 'freelancer-time-log-pro' ); ?></span>
 			</p>
 		</form>
+
+		<div class="tg-card tg-card-pad">
+			<h2 class="tg-section-title"><?php esc_html_e( 'Maintenance', 'freelancer-time-log-pro' ); ?></h2>
+			<p class="tg-muted" style="margin-top:0;"><?php esc_html_e( 'Write the configured project rates onto older entries that still have no rate. Entries that already have a rate are left untouched.', 'freelancer-time-log-pro' ); ?></p>
+			<p class="tg-apply-rates" style="border-top:0;padding-top:0;margin-top:6px;">
+				<a class="tg-btn tg-btn-ghost" href="<?php echo esc_url( wp_nonce_url( admin_url( 'admin-post.php?action=frtlp_tlog_apply_rates' ), 'frtlp_tlog_apply_rates' ) ); ?>">
+					<span class="dashicons dashicons-update"></span><?php esc_html_e( 'Apply rates to entries without a rate', 'freelancer-time-log-pro' ); ?>
+				</a>
+			</p>
 		</div>
+
 		<?php
+		$this->render_shell_close();
+		echo '</div>';
+	}
+
+	/**
+	 * Export screen: pick a scope and a format, then download.
+	 */
+	public function export_page() {
+		if ( ! $this->can_use() ) {
+			wp_die( esc_html__( 'Not allowed.', 'freelancer-time-log-pro' ) );
+		}
+
+		global $wpdb;
+
+		$user_id = get_current_user_id();
+		$table   = $this->table();
+		$has_zip = class_exists( 'ZipArchive' );
+
+		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
+		$projects = $wpdb->get_col( $wpdb->prepare( "SELECT DISTINCT project_label FROM {$table} WHERE user_id = %d AND project_label <> '' ORDER BY project_label ASC", $user_id ) );
+
+		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
+		$client_ids = $wpdb->get_col( $wpdb->prepare( "SELECT DISTINCT client_user_id FROM {$table} WHERE user_id = %d AND client_user_id > 0 ORDER BY client_user_id ASC", $user_id ) );
+
+		echo '<div class="wrap tg-wrap">';
+
+		$this->render_shell_open( 'export' );
+
+		$this->page_header(
+			'',
+			__( 'Export', 'freelancer-time-log-pro' ),
+			__( 'Choose what to export and in which format.', 'freelancer-time-log-pro' )
+		);
+		?>
+
+		<div class="tg-card tg-card-pad">
+			<form method="get" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
+				<input type="hidden" name="action" value="frtlp_tlog_export_csv" />
+				<?php wp_nonce_field( 'frtlp_tlog_export_csv', '_wpnonce', false ); ?>
+
+				<div class="tg-grid-2">
+					<div>
+						<label class="awd-ttt-label" for="tg-export-target"><?php esc_html_e( 'What to export', 'freelancer-time-log-pro' ); ?></label>
+						<select id="tg-export-target" name="target" class="tg-input" style="width:100%;">
+							<option value="all"><?php esc_html_e( 'All entries', 'freelancer-time-log-pro' ); ?></option>
+							<?php if ( ! empty( $projects ) ) : ?>
+								<optgroup label="<?php esc_attr_e( 'By project', 'freelancer-time-log-pro' ); ?>">
+									<?php foreach ( $projects as $label ) : ?>
+										<option value="project|<?php echo esc_attr( $label ); ?>"><?php echo esc_html( $label ); ?></option>
+									<?php endforeach; ?>
+								</optgroup>
+							<?php endif; ?>
+							<?php if ( ! empty( $client_ids ) ) : ?>
+								<optgroup label="<?php esc_attr_e( 'By client', 'freelancer-time-log-pro' ); ?>">
+									<?php
+									foreach ( $client_ids as $cid ) :
+										$u = get_userdata( (int) $cid );
+										?>
+										<option value="client|<?php echo esc_attr( (string) (int) $cid ); ?>"><?php echo esc_html( $u ? $u->display_name : ( 'User ' . (int) $cid ) ); ?></option>
+									<?php endforeach; ?>
+								</optgroup>
+							<?php endif; ?>
+						</select>
+					</div>
+
+					<div>
+						<label class="awd-ttt-label" for="tg-export-format"><?php esc_html_e( 'Format', 'freelancer-time-log-pro' ); ?></label>
+						<select id="tg-export-format" name="format" class="tg-input" style="width:100%;">
+							<?php if ( $has_zip ) : ?>
+								<option value="xlsx"><?php esc_html_e( 'Excel (.xlsx) — formatted, ready to use', 'freelancer-time-log-pro' ); ?></option>
+							<?php endif; ?>
+							<option value="csv"><?php esc_html_e( 'CSV (.csv) — plain text', 'freelancer-time-log-pro' ); ?></option>
+						</select>
+					</div>
+				</div>
+
+				<p class="tg-savebar">
+					<button type="submit" class="tg-btn tg-btn-primary tg-btn-lg"><span class="dashicons dashicons-download"></span><?php esc_html_e( 'Download export', 'freelancer-time-log-pro' ); ?></button>
+					<?php if ( $has_zip ) : ?>
+						<span class="tg-muted tg-savehint"><?php esc_html_e( 'Excel keeps hours, rate and amount as real numbers with a euro format, so totals work without touching a column.', 'freelancer-time-log-pro' ); ?></span>
+					<?php else : ?>
+						<span class="tg-muted tg-savehint"><?php esc_html_e( 'Excel export is unavailable on this server (the ZipArchive PHP extension is missing), so only CSV is offered.', 'freelancer-time-log-pro' ); ?></span>
+					<?php endif; ?>
+				</p>
+			</form>
+		</div>
+
+		<?php
+		$this->render_shell_close();
+		echo '</div>';
 	}
 }
 

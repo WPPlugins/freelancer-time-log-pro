@@ -1,79 +1,423 @@
-# Copyright (C) 2026 Fred van der Meijde - WP Freelancer
+# Copyright (C) 2026 Fred van der Meijde - Alentejo Webdesign
 # This file is distributed under the GPLv2 or later.
 msgid ""
 msgstr ""
-"Project-Id-Version: Freelancer Time Log Pro 1.0.2
-"
-"Report-Msgid-Bugs-To: https://www.alentejowebdesign.nl/\n"
-"POT-Creation-Date: 2026-02-04 17:10+0000\n"
+"Project-Id-Version: TimeGuard - Freelancer Time Log Pro 1.1.1\n"
+"Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/freelancer-time-log-pro\n"
+"Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
+"Language-Team: LANGUAGE <LL@li.org>\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
+"POT-Creation-Date: 2026-07-26 17:20+0000\n"
+"PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
+"X-Generator: TimeGuard build\n"
+"X-Domain: freelancer-time-log-pro\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
 
-#: freelancer-time-log-pro.php
-msgid "Time Tracker"
+msgid "%1$d project(s) appear in %2$d logged entries (%3$s) but are missing from your project list. Restore them to get rates and earnings back."
 msgstr ""
 
-#: freelancer-time-log-pro.php
-msgid "Entries"
+msgid "%1$s to %2$s"
 msgstr ""
 
-#: freelancer-time-log-pro.php
-msgid "Projects"
+msgid "%d%% of total"
 msgstr ""
 
-#: freelancer-time-log-pro.php
-msgid "Start"
+msgid "(cannot be restored: the client account no longer exists)"
 msgstr ""
 
-#: freelancer-time-log-pro.php
-msgid "Stop"
+msgid "- Select client -"
 msgstr ""
 
-#: freelancer-time-log-pro.php
-msgid "Save"
+msgid "A timer is already running."
 msgstr ""
 
-#: freelancer-time-log-pro.php
+msgid "All entries"
+msgstr ""
+
+msgid "All time"
+msgstr ""
+
+msgid "Amount"
+msgstr ""
+
+msgid "Apply rates to entries without a rate"
+msgstr ""
+
+msgid "Billable"
+msgstr ""
+
+msgid "Billable Time"
+msgstr ""
+
+msgid "Billable time"
+msgstr ""
+
+msgid "By client"
+msgstr ""
+
+msgid "By project"
+msgstr ""
+
+msgid "CSV (.csv) — plain text"
+msgstr ""
+
 msgid "Cancel"
 msgstr ""
 
-#: freelancer-time-log-pro.php
-msgid "Saving…"
+msgid "Choose what to export and in which format."
 msgstr ""
 
-#: freelancer-time-log-pro.php
-msgid "Delete this entry?"
+msgid "Client"
 msgstr ""
 
-#: freelancer-time-log-pro.php
-msgid "Delete ALL entries for this user?"
+msgid "Close"
 msgstr ""
 
-#: freelancer-time-log-pro.php
-msgid "Delete all entries for this project?"
+msgid "Could not create the Excel file. Try CSV instead."
 msgstr ""
 
-#: freelancer-time-log-pro.php
-msgid "Project totals"
+msgid "Currency and rates"
 msgstr ""
 
-#: freelancer-time-log-pro.php
-msgid "Client totals"
+msgid "Currency symbol"
 msgstr ""
 
-#: freelancer-time-log-pro.php
-msgid "Export CSV (all)"
+msgid "Database write failed."
 msgstr ""
 
-#: freelancer-time-log-pro.php
-msgid "Remove"
+msgid "Database write failed. Your timer has been kept."
 msgstr ""
 
-#: freelancer-time-log-pro.php
+msgid "Date"
+msgstr ""
+
+msgid "Default hourly rate for new projects"
+msgstr ""
+
+msgid "Delete"
+msgstr ""
+
+msgid "Delete ALL entries for this user? This cannot be undone."
+msgstr ""
+
 msgid "Delete all entries"
 msgstr ""
 
-#: freelancer-time-log-pro.php
-msgid "No client totals yet."
+msgid "Delete all logged time for this project? This cannot be undone."
 msgstr ""
+
+msgid "Delete logged time"
+msgstr ""
+
+msgid "Delete this entry?"
+msgstr ""
+
+msgid "Description"
+msgstr ""
+
+msgid "Discard"
+msgstr ""
+
+msgid "Discard the tracked time without saving?"
+msgstr ""
+
+msgid "Download export"
+msgstr ""
+
+msgid "Drag"
+msgstr ""
+
+msgid "Duration"
+msgstr ""
+
+msgid "Earnings"
+msgstr ""
+
+msgid "Entries"
+msgstr ""
+
+msgid "Entry not found."
+msgstr ""
+
+msgid "Excel (.xlsx) — formatted, ready to use"
+msgstr ""
+
+msgid "Excel export is unavailable on this server (the ZipArchive PHP extension is missing), so only CSV is offered."
+msgstr ""
+
+msgid "Excel keeps hours, rate and amount as real numbers with a euro format, so totals work without touching a column."
+msgstr ""
+
+msgid "Export"
+msgstr ""
+
+msgid "Export CSV"
+msgstr ""
+
+msgid "Export CSV (all)"
+msgstr ""
+
+msgid "Finalize"
+msgstr ""
+
+msgid "Finalize this entry now, or resume to keep tracking."
+msgstr ""
+
+msgid "Format"
+msgstr ""
+
+msgid "Guard says:"
+msgstr ""
+
+msgid "Hide"
+msgstr ""
+
+msgid "Hourly rate"
+msgstr ""
+
+msgid "Hours"
+msgstr ""
+
+msgid "Invalid entry."
+msgstr ""
+
+msgid "Invalid or expired link. Please reload the page and try again."
+msgstr ""
+
+msgid "Invalid project."
+msgstr ""
+
+msgid "Invalid user."
+msgstr ""
+
+msgid "Log, manage and review your working hours."
+msgstr ""
+
+msgid "Maintenance"
+msgstr ""
+
+msgid "Manage your projects and track time across different clients."
+msgstr ""
+
+msgid "New Entry"
+msgstr ""
+
+msgid "New Project"
+msgstr ""
+
+msgid "New time entry"
+msgstr ""
+
+msgid "No entries in this period"
+msgstr ""
+
+msgid "No projects configured yet"
+msgstr ""
+
+msgid "No projects yet"
+msgstr ""
+
+msgid "Not allowed"
+msgstr ""
+
+msgid "Not allowed."
+msgstr ""
+
+msgid "Please choose a valid project."
+msgstr ""
+
+msgid "Please enter a duration greater than zero."
+msgstr ""
+
+msgid "Press Start in the toolbar, or add an entry manually."
+msgstr ""
+
+msgid "Project"
+msgstr ""
+
+msgid "Projects"
+msgstr ""
+
+msgid "Projects found in your entries"
+msgstr ""
+
+msgid "Rate"
+msgstr ""
+
+msgid "Remove project"
+msgstr ""
+
+msgid "Restore these projects"
+msgstr ""
+
+msgid "Resume"
+msgstr ""
+
+msgid "Resume this entry"
+msgstr ""
+
+msgid "Rows without a client or a project name are skipped."
+msgstr ""
+
+msgid "Save"
+msgstr ""
+
+msgid "Save changes"
+msgstr ""
+
+msgid "Save entry"
+msgstr ""
+
+msgid "Save time entry"
+msgstr ""
+
+msgid "Saving..."
+msgstr ""
+
+msgid "Set your currency and the default rate for new projects."
+msgstr ""
+
+msgid "Settings"
+msgstr ""
+
+msgid "Showing %1$d to %2$d of %3$d entries"
+msgstr ""
+
+msgid "Something went wrong. Please try again."
+msgstr ""
+
+msgid "Start"
+msgstr ""
+
+msgid "Stop"
+msgstr ""
+
+msgid "Stop the running timer before reopening an entry."
+msgstr ""
+
+msgid "System"
+msgstr ""
+
+msgid "Tag"
+msgstr ""
+
+msgid "The Guard"
+msgstr ""
+
+msgid "The client list could not be loaded. Please reload this page and try again."
+msgstr ""
+
+msgid "The entry you reopened no longer exists. Your timer has been kept."
+msgstr ""
+
+msgid "The timer is not paused."
+msgstr ""
+
+msgid "The timer is not running."
+msgstr ""
+
+msgid "There is nothing to finalize."
+msgstr ""
+
+msgid "This month"
+msgstr ""
+
+msgid "This week"
+msgstr ""
+
+msgid "Ticket"
+msgstr ""
+
+msgid "Ticket #"
+msgstr ""
+
+msgid "Time"
+msgstr ""
+
+msgid "TimeGuard"
+msgstr ""
+
+msgid "TimeGuard navigation"
+msgstr ""
+
+msgid "Timer paused."
+msgstr ""
+
+msgid "Toggle billable"
+msgstr ""
+
+msgid "Total Time"
+msgstr ""
+
+msgid "Total time"
+msgstr ""
+
+msgid "Track it, or it never happened."
+msgstr ""
+
+msgid "Tracking"
+msgstr ""
+
+msgid "Unknown"
+msgstr ""
+
+msgid "Use \"New Project\" to add your first client and project."
+msgstr ""
+
+msgid "What did you do?"
+msgstr ""
+
+msgid "What to export"
+msgstr ""
+
+msgid "Write the configured project rates onto older entries that still have no rate. Entries that already have a rate are left untouched."
+msgstr ""
+
+msgid "You have unsaved project changes."
+msgstr ""
+
+msgid "deleted user #%d"
+msgstr ""
+
+msgid "e.g. #743"
+msgstr ""
+
+msgid "e.g. Development"
+msgstr ""
+
+msgid "e.g. Website Build"
+msgstr ""
+
+msgid "h"
+msgstr ""
+
+msgid "m"
+msgstr ""
+
+msgid "no"
+msgstr ""
+
+msgid "yes"
+msgstr ""
+
+msgid "%1$d project restored from your logged entries. %2$d skipped."
+msgid_plural "%1$d projects restored from your logged entries. %2$d skipped."
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "%d entry updated with its project rate."
+msgid_plural "%d entries updated with their project rate."
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "%d project"
+msgid_plural "%d projects"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "%d project row was skipped: choose a client, enter a project name, and avoid duplicates."
+msgid_plural "%d project rows were skipped: choose a client, enter a project name, and avoid duplicates."
+msgstr[0] ""
+msgstr[1] ""

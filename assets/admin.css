@@ -6,27 +6,34 @@
 :root {
 	--tg-navy: #16233f;
 	--tg-navy-soft: #1e2b4d;
-	--tg-blue: #2563eb;
-	--tg-blue-soft: #e8efff;
-	--tg-green: #16a34a;
-	--tg-green-soft: #e6f7ec;
-	--tg-amber: #d97706;
-	--tg-amber-soft: #fef3e2;
+	--tg-blue: #2f6bff;
+	--tg-blue-soft: #e9f0ff;
+	--tg-green: #12a150;
+	--tg-green-soft: #e4f6ec;
+	--tg-amber: #d9820a;
+	--tg-amber-soft: #fdf1df;
 	--tg-purple: #7c3aed;
 	--tg-purple-soft: #f1eaff;
 	--tg-rose: #e11d48;
 	--tg-rose-soft: #ffe9ee;
 	--tg-teal: #0d9488;
 	--tg-teal-soft: #e2f7f4;
-	--tg-ink: #0f172a;
-	--tg-muted: #64748b;
-	--tg-line: #e6eaf1;
-	--tg-bg: #f6f8fb;
-	--tg-radius: 14px;
-	--tg-shadow: 0 1px 2px rgba(15, 23, 42, .04), 0 8px 24px rgba(15, 23, 42, .06);
+	--tg-ink: #0f1b33;
+	--tg-muted: #6b7a90;
+	--tg-line: #e8edf5;
+	--tg-bg: #f4f7fc;
+	--tg-radius: 18px;
+	--tg-radius-sm: 12px;
+	--tg-shadow: 0 1px 2px rgba(15, 27, 51, .04), 0 10px 30px rgba(15, 27, 51, .05);
+	--tg-shadow-sm: 0 1px 2px rgba(15, 27, 51, .05), 0 4px 14px rgba(15, 27, 51, .05);
 }
 
 /* ---------- Page shell ---------- */
+
+/* Tint the admin content area to match the Guard family. */
+#wpbody-content {
+	background: var(--tg-bg);
+}
 
 .tg-wrap {
 	margin: 0 20px 0 2px;
@@ -39,12 +46,18 @@
 	box-sizing: border-box;
 }
 
+/* Hero panel behind the page title. */
 .tg-page-head {
 	display: flex;
 	align-items: flex-start;
 	justify-content: space-between;
 	gap: 16px;
-	margin: 8px 0 18px;
+	margin: 12px 0 18px;
+	padding: 22px 24px;
+	background: linear-gradient(180deg, #fff 0%, #fbfcff 100%);
+	border: 1px solid var(--tg-line);
+	border-radius: var(--tg-radius);
+	box-shadow: var(--tg-shadow);
 	flex-wrap: wrap;
 }
 
@@ -107,14 +120,14 @@
 }
 
 .tg-btn-primary {
-	background: var(--tg-navy-soft);
+	background: var(--tg-blue);
 	color: #fff;
-	box-shadow: 0 1px 2px rgba(15, 23, 42, .18);
+	box-shadow: 0 1px 2px rgba(47, 107, 255, .25), 0 6px 16px rgba(47, 107, 255, .22);
 }
 
 .tg-btn-primary:hover,
 .tg-btn-primary:focus {
-	background: var(--tg-navy);
+	background: #1f5aee;
 	color: #fff;
 }
 
@@ -214,7 +227,7 @@
 }
 
 .tg-period-tab.is-active {
-	background: var(--tg-navy-soft);
+	background: var(--tg-blue);
 	color: #fff;
 }
 
@@ -241,43 +254,71 @@
 
 .tg-stat {
 	display: flex;
-	align-items: center;
-	gap: 14px;
+	flex-direction: column;
 	background: #fff;
 	border: 1px solid var(--tg-line);
 	border-radius: var(--tg-radius);
-	padding: 18px;
+	padding: 20px 22px;
 	box-shadow: var(--tg-shadow);
 }
 
+.tg-stat-label {
+	font-size: 11px;
+	color: var(--tg-muted);
+	font-weight: 700;
+	letter-spacing: .06em;
+	text-transform: uppercase;
+}
+
+.tg-stat-value {
+	font-size: 30px;
+	font-weight: 800;
+	letter-spacing: -.03em;
+	color: var(--tg-navy);
+	line-height: 1.15;
+	margin: 8px 0 16px;
+}
+
+.tg-stat-foot {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	margin-top: auto;
+}
+
 .tg-stat-icon {
-	width: 46px;
-	height: 46px;
+	width: 44px;
+	height: 44px;
 	border-radius: 12px;
-	font-size: 24px;
-	line-height: 46px;
+	font-size: 23px;
+	line-height: 44px;
 	text-align: center;
 	flex: 0 0 auto;
 }
 
-.tg-stat-label {
+.tg-stat-sub {
+	display: inline-flex;
+	align-items: center;
+	gap: 7px;
 	font-size: 12px;
 	color: var(--tg-muted);
-	font-weight: 600;
+	font-weight: 500;
 }
 
-.tg-stat-value {
-	font-size: 22px;
-	font-weight: 700;
-	letter-spacing: -.02em;
-	color: var(--tg-navy);
-	line-height: 1.25;
+.tg-dot {
+	width: 7px;
+	height: 7px;
+	border-radius: 50%;
+	flex: 0 0 auto;
+	background: currentColor;
 }
 
-.tg-stat-sub {
-	font-size: 11.5px;
-	color: var(--tg-muted);
-}
+.tg-dot-blue { color: var(--tg-blue); }
+.tg-dot-green { color: var(--tg-green); }
+.tg-dot-amber { color: var(--tg-amber); }
+.tg-dot-purple { color: var(--tg-purple); }
+.tg-dot-rose { color: var(--tg-rose); }
+.tg-dot-teal { color: var(--tg-teal); }
 
 /* ---------- Tone helpers ---------- */
 
@@ -555,8 +596,8 @@
 }
 
 .tg-page.is-active {
-	background: var(--tg-navy-soft);
-	border-color: var(--tg-navy-soft);
+	background: var(--tg-blue);
+	border-color: var(--tg-blue);
 	color: #fff;
 }
 
@@ -642,7 +683,7 @@
 	align-items: center;
 	gap: 14px;
 	flex-wrap: wrap;
-	margin: 0 0 28px;
+	margin: 22px 0 4px;
 }
 
 .tg-savehint {
@@ -975,4 +1016,286 @@
 	margin: 18px 0 0;
 	padding-top: 16px;
 	border-top: 1px solid var(--tg-line);
+}
+
+/* ==================================================================
+   Guard app shell — dark sidebar + main column (daneGuard parity)
+   ================================================================== */
+
+.tg-app {
+	display: flex;
+	align-items: flex-start;
+	gap: 24px;
+	margin: 6px 16px 40px 0;
+}
+
+.tg-main {
+	flex: 1 1 auto;
+	min-width: 0;
+}
+
+/* Sidebar */
+
+.tg-side {
+	flex: 0 0 234px;
+	width: 234px;
+	position: sticky;
+	top: 46px;
+	align-self: flex-start;
+}
+
+.tg-side-inner {
+	background: linear-gradient(180deg, #0d1a3d 0%, #14295f 100%);
+	border-radius: 20px;
+	padding: 18px 14px 16px;
+	box-shadow: 0 18px 48px rgba(21, 44, 105, .18);
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+}
+
+.tg-side-brand {
+	display: flex;
+	align-items: center;
+	gap: 11px;
+	padding: 2px 8px 14px;
+	border-bottom: 1px solid rgba(255, 255, 255, .10);
+	margin-bottom: 8px;
+}
+
+.tg-side-logo {
+	width: 38px;
+	height: 38px;
+	border-radius: 10px;
+	background: rgba(255, 255, 255, .10);
+	color: #fff;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	flex: 0 0 auto;
+}
+
+.tg-side-name {
+	font-size: 18px;
+	font-weight: 800;
+	color: #fff;
+	line-height: 1.15;
+	white-space: nowrap;
+}
+
+.tg-side-ver {
+	font-size: 11px;
+	color: #7d90c4;
+	font-weight: 700;
+	margin-left: 3px;
+}
+
+.tg-nav-label {
+	font-size: 10.5px;
+	font-weight: 800;
+	text-transform: uppercase;
+	letter-spacing: .09em;
+	color: #6f83b8;
+	margin: 14px 12px 5px;
+}
+
+.tg-nav {
+	display: flex;
+	flex-direction: column;
+	gap: 3px;
+}
+
+.tg-nav-a {
+	display: flex;
+	align-items: center;
+	gap: 11px;
+	padding: 10px 13px;
+	border-radius: 11px;
+	color: #c3d1f2;
+	font-size: 13.5px;
+	font-weight: 600;
+	text-decoration: none;
+	transition: background .15s ease, color .15s ease;
+}
+
+.tg-nav-a svg {
+	flex: 0 0 18px;
+	opacity: .85;
+}
+
+.tg-nav-a:hover,
+.tg-nav-a:focus {
+	background: rgba(255, 255, 255, .08);
+	color: #fff;
+	box-shadow: none;
+}
+
+.tg-nav-a.is-active {
+	background: var(--tg-blue);
+	color: #fff;
+	box-shadow: 0 8px 20px rgba(47, 107, 255, .38);
+}
+
+.tg-nav-a.is-active svg {
+	opacity: 1;
+}
+
+.tg-side-guard {
+	margin-top: 14px;
+	padding-top: 6px;
+	text-align: center;
+}
+
+.tg-side-dog {
+	display: block;
+	width: 100%;
+	max-width: 210px;
+	margin: 0 auto;
+	height: auto;
+}
+
+/* Quote card sits below the navy sidebar, like the Guard family. */
+.tg-side-quote-out {
+	background: #fff;
+	border: 1px solid var(--tg-line);
+	border-radius: 16px;
+	box-shadow: var(--tg-shadow-sm);
+	padding: 14px 16px;
+	margin-top: 14px;
+	font-size: 12px;
+	line-height: 1.5;
+	color: var(--tg-muted);
+}
+
+.tg-side-quote-out strong {
+	display: block;
+	color: var(--tg-navy);
+	font-weight: 700;
+	margin-bottom: 3px;
+}
+
+.tg-side-quote-out em {
+	font-style: italic;
+}
+
+.tg-paw {
+	margin-right: 2px;
+}
+
+/* Collapse the sidebar on narrow screens */
+
+@media (max-width: 960px) {
+	.tg-app {
+		flex-direction: column;
+	}
+
+	.tg-side {
+		position: static;
+		width: 100%;
+		flex-basis: auto;
+	}
+
+	.tg-side-inner {
+		min-height: 0;
+	}
+
+	.tg-nav {
+		flex-direction: row;
+		flex-wrap: wrap;
+	}
+}
+
+/* ==================================================================
+   Metric cards — daneGuard structure (icon disc + value + dot foot)
+   ================================================================== */
+
+.tg-metric-grid {
+	display: grid;
+	grid-template-columns: repeat(4, minmax(0, 1fr));
+	gap: 16px;
+	margin-bottom: 20px;
+}
+
+@media (max-width: 1400px) {
+	.tg-metric-grid {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+	}
+}
+
+@media (max-width: 700px) {
+	.tg-metric-grid {
+		grid-template-columns: 1fr;
+	}
+}
+
+.tg-metric {
+	display: flex;
+	flex-direction: column;
+	gap: 12px;
+	padding: 18px 20px;
+	margin-bottom: 0;
+}
+
+.tg-metric-title {
+	font-size: 12px;
+	font-weight: 800;
+	text-transform: uppercase;
+	letter-spacing: .07em;
+	color: var(--tg-muted);
+}
+
+.tg-metric-body {
+	display: flex;
+	align-items: center;
+	gap: 14px;
+}
+
+.tg-metric-disc {
+	width: 58px;
+	height: 58px;
+	flex: 0 0 58px;
+	border-radius: 16px;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+}
+
+.tg-metric-copy {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	min-width: 0;
+}
+
+.tg-metric-value {
+	font-size: 28px;
+	font-weight: 800;
+	letter-spacing: -.02em;
+	color: var(--tg-navy);
+	line-height: 1.05;
+}
+
+.tg-metric-foot {
+	display: inline-flex;
+	align-items: center;
+	gap: 7px;
+	font-size: 12px;
+	color: var(--tg-muted);
+	font-weight: 500;
+}
+
+
+/* WordPress admin notices, relocated above the app shell */
+.wrap.tg-wrap > .wp-header-end {
+	border: 0;
+	margin: 0;
+	height: 0;
+}
+
+.wrap.tg-wrap > .notice,
+.wrap.tg-wrap > .updated,
+.wrap.tg-wrap > .error,
+.wrap.tg-wrap > .is-dismissible {
+	margin: 12px 0 16px;
+	border-radius: 10px;
 }
