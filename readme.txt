@@ -4,7 +4,7 @@ Tags: time tracking, time tracker, admin bar, invoicing, freelancers
 Requires at least: 6.0
 Tested up to: 7.0
 Requires PHP: 7.4
-Stable tag: 1.1.1
+Stable tag: 1.1.2
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -55,6 +55,10 @@ No. The database, option names and text domain are unchanged. Existing entries g
 4. Save-entry modal
 
 == Changelog ==
+
+= 1.1.2 =
+* Fixed an issue where plugin image assets were not included in the previous release package.
+* No functional changes.
 
 = 1.1.1 =
 * New: Export is now its own tab where you pick the project or client and the format, and export directly to a formatted Excel (.xlsx) file — hours, rate and amount stay real numbers, so no more CSV column juggling. CSV is still available.

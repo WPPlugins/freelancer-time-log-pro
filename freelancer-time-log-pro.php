@@ -3,7 +3,7 @@
  * Plugin Name: TimeGuard - Freelancer Time Log Pro
  * Plugin URI:  https://www.alentejowebdesign.nl/
  * Description: A lightweight and efficient time tracker for freelancers to log, manage, and review working hours, rates and earnings.
- * Version:     1.1.1
+ * Version:     1.1.2
  * Requires at least: 6.0
  * Requires PHP: 7.4
  * Author:      Fred van der Meijde - Alentejo Webdesign
