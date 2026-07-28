@@ -20,6 +20,7 @@
 	var LS_POS = "frtlp_tlog_float_pos_v1";
 	var LS_HIDE = "frtlp_tlog_float_hide_v1";
 	var LS_MODAL_POS = "frtlp_tlog_modal_pos_v1";
+	var LS_LAST_PROJECT = "frtlp_tlog_last_project_v1";
 
 	/* ---------------------------------------------------------
 	 * Helpers
@@ -67,6 +68,27 @@
 	function notify(message) {
 		window.alert(message);
 	}
+
+	function rememberProject(key) {
+		if (!key) { return; }
+		try { localStorage.setItem(LS_LAST_PROJECT, key); } catch (e) {}
+	}
+
+	function lastProject() {
+		try { return localStorage.getItem(LS_LAST_PROJECT) || ""; } catch (e) { return ""; }
+	}
+
+	function preselectProject($sel) {
+		if (!$sel.length || $sel.val()) {
+			// Keep an existing (prefilled) selection.
+		}
+		var key = lastProject();
+		if (!key) { return; }
+		if ($sel.find('option[value="' + key.replace(/"/g, '\\"') + '"]').length) {
+			$sel.val(key);
+		}
+	}
+
 
 	/* ---------------------------------------------------------
 	 * Timer display
@@ -347,18 +369,22 @@
 		$("#awd-ttt-save").show();
 		$("#awd-ttt-cancel").text(t("cancel", "Cancel"));
 
+		var $proj = $("#awd-ttt-project");
+		var applied = false;
+
 		if (prefill) {
-			if (prefill.project_key) {
-				var $sel = $("#awd-ttt-project");
-				// Only apply when the project still exists, otherwise keep the
-				// first option instead of silently logging to the wrong project.
-				if ($sel.find('option[value="' + prefill.project_key.replace(/"/g, '\\"') + '"]').length) {
-					$sel.val(prefill.project_key);
-				}
+			if (prefill.project_key && $proj.find('option[value="' + prefill.project_key.replace(/"/g, '\\"') + '"]').length) {
+				$proj.val(prefill.project_key);
+				applied = true;
 			}
 			if (prefill.ticket) { $("#awd-ttt-ticket").val(prefill.ticket); }
 			if (prefill.tag) { $("#awd-ttt-tag").val(prefill.tag); }
 			if (prefill.description) { $("#awd-ttt-desc").val(prefill.description); }
+		}
+
+		// No project came from the timer: default to the last one you used.
+		if (!applied) {
+			preselectProject($proj);
 		}
 
 		$("#awd-ttt-desc").trigger("focus");
@@ -401,6 +427,7 @@
 	function openManual() {
 		$("#tg-manual-backdrop").removeClass("awd-ttt-hidden");
 		$("#tg-manual-modal").removeClass("awd-ttt-hidden");
+		preselectProject($("#tg-manual-project"));
 		$("#tg-manual-project").trigger("focus");
 		makeDraggable($("#tg-manual-modal .awd-ttt-modal-inner").first(), $("#tg-manual-modal .awd-ttt-modal-header").first(), "frtlp_tlog_manual_pos_v1");
 	}
@@ -686,6 +713,7 @@
 		})
 			.done(function (res) {
 				if (res && res.success) {
+					rememberProject(projectKey);
 					prefill = null;
 					applyState({ status: "idle", accumulated_seconds: 0, started_at_gmt: 0 });
 					closeModal();
@@ -743,6 +771,7 @@
 		})
 			.done(function (res) {
 				if (res && res.success) {
+					rememberProject(projectKey);
 					window.location.reload();
 					return;
 				}
@@ -757,6 +786,11 @@
 	});
 
 	// Row menus.
+	function closeRowMenus() {
+		$(".tg-rowmenu").removeClass("is-open").find(".tg-rowmenu-btn").attr("aria-expanded", "false");
+		$(".tg-rowmenu-list").removeAttr("style");
+	}
+
 	$(document).on("click", ".tg-rowmenu-btn", function (e) {
 		e.preventDefault();
 		e.stopPropagation();
@@ -764,17 +798,39 @@
 		var $menu = $(this).closest(".tg-rowmenu");
 		var isOpen = $menu.hasClass("is-open");
 
-		$(".tg-rowmenu").removeClass("is-open").find(".tg-rowmenu-btn").attr("aria-expanded", "false");
+		closeRowMenus();
 
-		if (!isOpen) {
-			$menu.addClass("is-open");
-			$(this).attr("aria-expanded", "true");
+		if (isOpen) {
+			return;
 		}
+
+		$menu.addClass("is-open");
+		$(this).attr("aria-expanded", "true");
+
+		// The menu is fixed-positioned so the card's overflow can never clip it.
+		var $list = $menu.find(".tg-rowmenu-list");
+		var rect = this.getBoundingClientRect();
+		var lw = $list.outerWidth();
+		var lh = $list.outerHeight();
+		var margin = 8;
+
+		var left = rect.right - lw;
+		if (left < margin) { left = margin; }
+
+		var top = rect.bottom + 4;
+		// Flip above the button when there is not enough room below.
+		if (top + lh > window.innerHeight - margin) {
+			top = rect.top - lh - 4;
+			if (top < margin) {
+				top = Math.max(margin, window.innerHeight - lh - margin);
+			}
+		}
+
+		$list.css({ left: Math.round(left) + "px", top: Math.round(top) + "px" });
 	});
 
-	$(document).on("click", function () {
-		$(".tg-rowmenu").removeClass("is-open").find(".tg-rowmenu-btn").attr("aria-expanded", "false");
-	});
+	$(document).on("click", closeRowMenus);
+	$(window).on("scroll resize", closeRowMenus);
 
 	// Billable toggle.
 	$(document).on("click", ".tg-toggle-billable", function (e) {

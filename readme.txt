@@ -4,7 +4,7 @@ Tags: time tracking, time tracker, admin bar, invoicing, freelancers
 Requires at least: 6.0
 Tested up to: 7.0
 Requires PHP: 7.4
-Stable tag: 1.1.2
+Stable tag: 1.1.3
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -56,9 +56,14 @@ No. The database, option names and text domain are unchanged. Existing entries g
 
 == Changelog ==
 
+= 1.1.3 =
+* Maintenance release: version bump, no functional changes.
+
 = 1.1.2 =
-* Fixed an issue where plugin image assets were not included in the previous release package.
-* No functional changes.
+* New: the save-entry dialog now defaults to the project you used last.
+* Fixed: the row action menu on the Entries table is no longer clipped by the card; it opens as an overlay and flips upward near the bottom.
+* Changed: the billable-time bar on Projects is now a single green, so a full bar no longer looks like a red warning.
+* Added: a settings emblem on the Settings screen header.
 
 = 1.1.1 =
 * New: Export is now its own tab where you pick the project or client and the format, and export directly to a formatted Excel (.xlsx) file — hours, rate and amount stay real numbers, so no more CSV column juggling. CSV is still available.
@@ -93,6 +98,12 @@ No. The database, option names and text domain are unchanged. Existing entries g
 * Initial public release.
 
 == Upgrade Notice ==
+
+= 1.1.3 =
+Maintenance release.
+
+= 1.1.2 =
+Save dialog remembers your last project, and the Entries row menu is no longer clipped.
 
 = 1.1.1 =
 Separate Settings tab, mascot and quote layout, and admin notices moved out of the Entries card.

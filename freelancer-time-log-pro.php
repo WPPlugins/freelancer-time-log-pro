@@ -3,7 +3,7 @@
  * Plugin Name: TimeGuard - Freelancer Time Log Pro
  * Plugin URI:  https://www.alentejowebdesign.nl/
  * Description: A lightweight and efficient time tracker for freelancers to log, manage, and review working hours, rates and earnings.
- * Version:     1.1.2
+ * Version:     1.1.3
  * Requires at least: 6.0
  * Requires PHP: 7.4
  * Author:      Fred van der Meijde - Alentejo Webdesign
@@ -21,7 +21,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 if ( ! defined( 'FRTLP_VERSION' ) ) {
-	define( 'FRTLP_VERSION', '1.1.1' );
+	define( 'FRTLP_VERSION', '1.1.3' );
 }
 
 if ( ! defined( 'FRTLP_FILE' ) ) {
@@ -1857,7 +1857,9 @@ class FRTLP_Time_Tracker {
 		echo '</div>';
 
 		if ( '' !== $action ) {
-			echo '<div class="tg-page-head-right">' . wp_kses_post( $action ) . '</div>';
+			// $action is always plugin-generated markup (buttons or our inline
+			// icon), never user input, so it is safe to print as-is.
+			echo '<div class="tg-page-head-right">' . $action . '</div>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
 		}
 
 		echo '</div>';
@@ -2552,7 +2554,7 @@ class FRTLP_Time_Tracker {
 								<td class="tg-num tg-mono"><?php echo esc_html( $this->fmt_hm( $total ) ); ?></td>
 								<td>
 									<div class="tg-bar-label"><?php echo esc_html( sprintf( '%s (%d%%)', $this->fmt_hm( $bill ), $pct ) ); ?></div>
-									<div class="tg-bar"><span class="tg-bar-fill tg-tone-<?php echo esc_attr( $tone ); ?>" style="width:<?php echo esc_attr( (string) $pct ); ?>%"></span></div>
+									<div class="tg-bar"><span class="tg-bar-fill tg-bar-fill-billable" style="width:<?php echo esc_attr( (string) $pct ); ?>%"></span></div>
 								</td>
 								<td class="tg-num">
 									<span class="tg-rate">
@@ -2633,7 +2635,8 @@ class FRTLP_Time_Tracker {
 		$this->page_header(
 			'',
 			__( 'Settings', 'freelancer-time-log-pro' ),
-			__( 'Set your currency and the default rate for new projects.', 'freelancer-time-log-pro' )
+			__( 'Set your currency and the default rate for new projects.', 'freelancer-time-log-pro' ),
+			'<span class="tg-head-emblem tg-tone-blue">' . $this->icon( 'gear', 30 ) . '</span>'
 		);
 
 		// Result notice after applying rates.

@@ -95,6 +95,21 @@
 	font-size: 13px;
 }
 
+/* Decorative emblem in a page-head action slot. */
+.tg-head-emblem {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 56px;
+	height: 56px;
+	border-radius: 16px;
+}
+
+.tg-head-emblem svg {
+	width: 30px;
+	height: 30px;
+}
+
 /* ---------- Buttons ---------- */
 
 .tg-btn {
@@ -501,15 +516,13 @@
 
 .tg-rowmenu-list {
 	display: none;
-	position: absolute;
-	right: 0;
-	top: 100%;
-	z-index: 30;
-	min-width: 180px;
+	position: fixed;
+	z-index: 100000;
+	min-width: 190px;
 	background: #fff;
 	border: 1px solid var(--tg-line);
 	border-radius: 10px;
-	box-shadow: 0 12px 32px rgba(15, 23, 42, .14);
+	box-shadow: 0 12px 32px rgba(15, 23, 42, .16);
 	padding: 6px;
 	text-align: left;
 }
@@ -561,6 +574,10 @@
 	height: 100%;
 	border-radius: 999px;
 	background: currentColor;
+}
+
+.tg-bar-fill-billable {
+	background: var(--tg-green);
 }
 
 /* Table footer + pager */
