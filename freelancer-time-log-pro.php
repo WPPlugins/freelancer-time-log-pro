@@ -3,7 +3,7 @@
  * Plugin Name: TimeGuard - Freelancer Time Log Pro
  * Plugin URI:  https://www.alentejowebdesign.nl/
  * Description: A lightweight and efficient time tracker for freelancers to log, manage, and review working hours, rates and earnings.
- * Version:     1.1.3
+ * Version:     1.1.4
  * Requires at least: 6.0
  * Requires PHP: 7.4
  * Author:      Fred van der Meijde - Alentejo Webdesign
@@ -21,7 +21,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 if ( ! defined( 'FRTLP_VERSION' ) ) {
-	define( 'FRTLP_VERSION', '1.1.3' );
+	define( 'FRTLP_VERSION', '1.1.4' );
 }
 
 if ( ! defined( 'FRTLP_FILE' ) ) {
@@ -47,7 +47,7 @@ if ( ! class_exists( 'FRTLP_Time_Tracker', false ) ) {
  */
 class FRTLP_Time_Tracker {
 
-	const DB_VERSION               = '1.2.0';
+	const DB_VERSION               = '1.2.1';
 	const DB_VERSION_OPTION        = 'frtlp_tlog_db_version';
 	const OPTION_PROJECTS          = 'frtlp_tlog_projects';
 	const OPTION_SETTINGS          = 'frtlp_tlog_settings_opts';
@@ -374,6 +374,46 @@ class FRTLP_Time_Tracker {
 
 		$this->maybe_migrate_legacy_table();
 		$this->backfill_rates();
+		$this->normalize_project_labels();
+	}
+
+	/**
+	 * Rewrite every entry's project_label to the current canonical form.
+	 *
+	 * Entries logged before 1.1.0 used an em-dash separator ("Client — Project")
+	 * while 1.1.0+ uses a hyphen ("Client - Project"). That left two labels for
+	 * the same client + project, which split a project's totals on the Projects
+	 * screen and made per-project export/delete miss half the rows. This unifies
+	 * them so a project is one project again.
+	 */
+	private function normalize_project_labels(): void {
+		global $wpdb;
+
+		$table = $this->table();
+
+		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
+		$pairs = $wpdb->get_results( "SELECT DISTINCT client_user_id, project FROM {$table}", ARRAY_A );
+
+		foreach ( (array) $pairs as $pair ) {
+			$cid  = (int) $pair['client_user_id'];
+			$proj = (string) $pair['project'];
+			$u    = get_userdata( $cid );
+			$name = $u ? $u->display_name : __( 'Unknown', 'freelancer-time-log-pro' );
+
+			$label = $name . ' - ' . $proj;
+
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
+			$wpdb->update(
+				$table,
+				array( 'project_label' => $label ),
+				array(
+					'client_user_id' => $cid,
+					'project'        => $proj,
+				),
+				array( '%s' ),
+				array( '%d', '%s' )
+			);
+		}
 	}
 
 	/**
@@ -2461,13 +2501,13 @@ class FRTLP_Time_Tracker {
 		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
 		$stats = $wpdb->get_results(
 			$wpdb->prepare(
-				"SELECT client_user_id, project, project_label,
+				"SELECT client_user_id, project, MAX(project_label) AS project_label,
 					COALESCE(SUM(duration_seconds), 0) AS total_seconds,
 					COALESCE(SUM(CASE WHEN billable = 1 THEN duration_seconds ELSE 0 END), 0) AS billable_seconds,
 					COALESCE(SUM(CASE WHEN billable = 1 THEN duration_seconds * hourly_rate / 3600 ELSE 0 END), 0) AS earnings
 				 FROM {$table}
 				 WHERE user_id = %d
-				 GROUP BY client_user_id, project, project_label",
+				 GROUP BY client_user_id, project",
 				$user_id
 			),
 			ARRAY_A

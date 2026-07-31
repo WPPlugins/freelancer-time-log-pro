@@ -4,7 +4,7 @@ Tags: time tracking, time tracker, admin bar, invoicing, freelancers
 Requires at least: 6.0
 Tested up to: 7.0
 Requires PHP: 7.4
-Stable tag: 1.1.3
+Stable tag: 1.1.4
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -56,6 +56,9 @@ No. The database, option names and text domain are unchanged. Existing entries g
 
 == Changelog ==
 
+= 1.1.4 =
+* Fixed: a project's totals on the Projects screen only counted entries logged after the 1.1.0 update. Older entries used a different label separator ("Client &mdash; Project" instead of "Client - Project"), which split one project into two and hid part of its time and earnings. Totals now cover every entry again, and existing labels are normalised automatically on update.
+
 = 1.1.3 =
 * Maintenance release: version bump, no functional changes.
 
@@ -98,6 +101,9 @@ No. The database, option names and text domain are unchanged. Existing entries g
 * Initial public release.
 
 == Upgrade Notice ==
+
+= 1.1.4 =
+Fixes project totals that were split by an old label separator after the 1.1.0 migration. Runs a one-time label cleanup on update.
 
 = 1.1.3 =
 Maintenance release.
