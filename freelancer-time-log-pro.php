@@ -3,7 +3,7 @@
  * Plugin Name: TimeGuard - Freelancer Time Log Pro
  * Plugin URI:  https://www.alentejowebdesign.nl/
  * Description: A lightweight and efficient time tracker for freelancers to log, manage, and review working hours, rates and earnings.
- * Version:     1.1.4
+ * Version:     1.1.5
  * Requires at least: 6.0
  * Requires PHP: 7.4
  * Author:      Fred van der Meijde - Alentejo Webdesign
@@ -21,7 +21,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 if ( ! defined( 'FRTLP_VERSION' ) ) {
-	define( 'FRTLP_VERSION', '1.1.4' );
+	define( 'FRTLP_VERSION', '1.1.5' );
 }
 
 if ( ! defined( 'FRTLP_FILE' ) ) {
@@ -1714,7 +1714,10 @@ class FRTLP_Time_Tracker {
 			__( 'Amount', 'freelancer-time-log-pro' ),
 		);
 
-		$data = array();
+		$data          = array();
+		$total_seconds = 0;
+		$total_amount  = 0.0;
+
 		foreach ( $rows as $r ) {
 			$client_name = '';
 			if ( ! empty( $r['client_user_id'] ) ) {
@@ -1727,6 +1730,9 @@ class FRTLP_Time_Tracker {
 			$billable = ! isset( $r['billable'] ) || (int) $r['billable'];
 			$amount   = $billable ? round( ( $seconds / 3600 ) * $rate, 2 ) : 0.0;
 			$hours    = round( $seconds / 3600, 2 );
+
+			$total_seconds += $seconds;
+			$total_amount  += $amount;
 
 			$data[] = array(
 				get_date_from_gmt( gmdate( 'Y-m-d H:i:s', (int) $r['created_at_gmt'] ), get_option( 'date_format' ) ),
@@ -1746,8 +1752,19 @@ class FRTLP_Time_Tracker {
 		// Columns 7 (Hours), 9 (Rate) and 10 (Amount) are real numbers.
 		$numeric = array( 7, 9, 10 );
 
+		$totals = array(
+			'label'         => __( 'Total', 'freelancer-time-log-pro' ),
+			'label_col'     => 0,
+			'duration_col'  => 6,
+			'duration_text' => $this->fmt_hm( $total_seconds ),
+			'hours_col'     => 7,
+			'hours'         => round( $total_seconds / 3600, 2 ),
+			'amount_col'    => 10,
+			'amount'        => round( $total_amount, 2 ),
+		);
+
 		if ( 'xlsx' === $format && class_exists( 'ZipArchive' ) ) {
-			$this->stream_xlsx( 'timeguard-' . $filename_part . '-' . gmdate( 'Y-m-d' ) . '.xlsx', $header, $data, $numeric );
+			$this->stream_xlsx( 'timeguard-' . $filename_part . '-' . gmdate( 'Y-m-d' ) . '.xlsx', $header, $data, $numeric, $totals );
 		}
 
 		$filename = 'timeguard-' . $filename_part . '-' . gmdate( 'Y-m-d' ) . '.csv';
@@ -1765,6 +1782,14 @@ class FRTLP_Time_Tracker {
 			}
 			fputcsv( $out, $row );
 		}
+
+		// Totals row.
+		$totals_row                          = array_fill( 0, count( $header ), '' );
+		$totals_row[ $totals['label_col'] ]  = $totals['label'];
+		$totals_row[ $totals['duration_col'] ] = $totals['duration_text'];
+		$totals_row[ $totals['hours_col'] ]  = number_format( (float) $totals['hours'], 2, '.', '' );
+		$totals_row[ $totals['amount_col'] ] = number_format( (float) $totals['amount'], 2, '.', '' );
+		fputcsv( $out, $totals_row );
 
 		fclose( $out ); // phpcs:ignore WordPress.WP.AlternativeFunctions
 		exit;
@@ -1796,7 +1821,7 @@ class FRTLP_Time_Tracker {
 	 * @param array  $data     Row data.
 	 * @param array  $numeric  Zero-based indexes of numeric columns.
 	 */
-	private function stream_xlsx( string $filename, array $header, array $data, array $numeric ): void {
+	private function stream_xlsx( string $filename, array $header, array $data, array $numeric, array $totals = array() ): void {
 		$col = static function ( $i ) {
 			$s = '';
 			++$i;
@@ -1834,6 +1859,24 @@ class FRTLP_Time_Tracker {
 			++$rownum;
 		}
 
+		$data_last = $rownum - 1; // last data row number (row 1 is the header)
+
+		// Totals row: bold, with live SUM formulas for hours and amount.
+		if ( ! empty( $totals ) && $data_last >= 2 ) {
+			$sheet .= '<row r="' . $rownum . '">';
+
+			$hcol = $col( (int) $totals['hours_col'] );
+			$acol = $col( (int) $totals['amount_col'] );
+
+			$sheet .= '<c r="' . $col( (int) $totals['label_col'] ) . $rownum . '" t="inlineStr" s="1"><is><t xml:space="preserve">' . $this->xlsx_esc( (string) $totals['label'] ) . '</t></is></c>';
+			$sheet .= '<c r="' . $col( (int) $totals['duration_col'] ) . $rownum . '" t="inlineStr" s="1"><is><t xml:space="preserve">' . $this->xlsx_esc( (string) $totals['duration_text'] ) . '</t></is></c>';
+			$sheet .= '<c r="' . $hcol . $rownum . '" s="3"><f>SUM(' . $hcol . '2:' . $hcol . $data_last . ')</f><v>' . number_format( (float) $totals['hours'], 2, '.', '' ) . '</v></c>';
+			$sheet .= '<c r="' . $acol . $rownum . '" s="3"><f>SUM(' . $acol . '2:' . $acol . $data_last . ')</f><v>' . number_format( (float) $totals['amount'], 2, '.', '' ) . '</v></c>';
+
+			$sheet .= '</row>';
+			++$rownum;
+		}
+
 		$widths = array( 13, 20, 20, 12, 10, 60, 10, 9, 10, 10, 11 );
 		$cols   = '';
 		foreach ( $header as $c => $label ) {
@@ -1846,8 +1889,9 @@ class FRTLP_Time_Tracker {
 		$rels         = $xml_decl . '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>';
 		$workbook     = $xml_decl . '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="TimeGuard" sheetId="1" r:id="rId1"/></sheets></workbook>';
 		$wb_rels      = $xml_decl . '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>';
-		$styles       = $xml_decl . '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border/></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="3"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/><xf numFmtId="2" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>';
-		$worksheet    = $xml_decl . '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols>' . $cols . '</cols><sheetData>' . $sheet . '</sheetData><autoFilter ref="A1:' . $last_col . $rownum . '"/></worksheet>';
+		$styles       = $xml_decl . '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border/></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="4"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/><xf numFmtId="2" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="2" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1" applyNumberFormat="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>';
+		$filter_last  = ( ! empty( $totals ) && $data_last >= 2 ) ? $data_last : ( $rownum - 1 );
+		$worksheet    = $xml_decl . '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols>' . $cols . '</cols><sheetData>' . $sheet . '</sheetData><autoFilter ref="A1:' . $last_col . $filter_last . '"/></worksheet>';
 
 		$tmp = wp_tempnam( $filename );
 		$zip = new ZipArchive();
