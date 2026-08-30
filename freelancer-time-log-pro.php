@@ -3,7 +3,7 @@
  * Plugin Name: TimeGuard - Freelancer Time Log Pro
  * Plugin URI:  https://www.alentejowebdesign.nl/
  * Description: A lightweight and efficient time tracker for freelancers to log, manage, and review working hours, rates and earnings.
- * Version:     1.1.5
+ * Version:     1.1.6
  * Requires at least: 6.0
  * Requires PHP: 7.4
  * Author:      Fred van der Meijde - Alentejo Webdesign
@@ -21,7 +21,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 if ( ! defined( 'FRTLP_VERSION' ) ) {
-	define( 'FRTLP_VERSION', '1.1.5' );
+	define( 'FRTLP_VERSION', '1.1.6' );
 }
 
 if ( ! defined( 'FRTLP_FILE' ) ) {
@@ -93,6 +93,7 @@ class FRTLP_Time_Tracker {
 		add_action( 'wp_ajax_frtlp_tlog_discard', array( $this, 'ajax_discard' ) );
 		add_action( 'wp_ajax_frtlp_tlog_reopen', array( $this, 'ajax_reopen' ) );
 		add_action( 'wp_ajax_frtlp_tlog_manual_entry', array( $this, 'ajax_manual_entry' ) );
+		add_action( 'wp_ajax_frtlp_tlog_update_entry', array( $this, 'ajax_update_entry' ) );
 		add_action( 'wp_ajax_frtlp_tlog_toggle_billable', array( $this, 'ajax_toggle_billable' ) );
 		add_action( 'wp_ajax_frtlp_tlog_delete_entry', array( $this, 'ajax_delete_entry' ) );
 		add_action( 'wp_ajax_frtlp_tlog_delete_all', array( $this, 'ajax_delete_all' ) );
@@ -691,6 +692,9 @@ class FRTLP_Time_Tracker {
 				'finalize'               => __( 'Finalize', 'freelancer-time-log-pro' ),
 				'save'                   => __( 'Save', 'freelancer-time-log-pro' ),
 				'save_entry'             => __( 'Save entry', 'freelancer-time-log-pro' ),
+				'save_changes'           => __( 'Save changes', 'freelancer-time-log-pro' ),
+				'new_title'              => __( 'New time entry', 'freelancer-time-log-pro' ),
+				'edit_title'             => __( 'Edit time entry', 'freelancer-time-log-pro' ),
 				'cancel'                 => __( 'Cancel', 'freelancer-time-log-pro' ),
 				'close'                  => __( 'Close', 'freelancer-time-log-pro' ),
 				'saving'                 => __( 'Saving...', 'freelancer-time-log-pro' ),
@@ -1518,6 +1522,105 @@ class FRTLP_Time_Tracker {
 	}
 
 	/**
+	 * Update an existing entry.
+	 *
+	 * Reuses the manual-entry form so the project, date, duration, ticket, tag,
+	 * description and billable flag of a logged entry can all be corrected after
+	 * the fact. The Date field maps to created_at_gmt -- the value the Entries
+	 * table shows and filters on -- and the hourly rate follows the selected
+	 * project, exactly like a manual entry. Ownership is enforced the same way
+	 * as delete and toggle-billable.
+	 */
+	public function ajax_update_entry() {
+		$this->ajax_check();
+
+		global $wpdb;
+
+		$user_id = get_current_user_id();
+		$table   = $this->table();
+
+		$id = isset( $_POST['id'] ) ? absint( wp_unslash( $_POST['id'] ) ) : 0;
+		if ( $id <= 0 ) {
+			wp_send_json_error( array( 'message' => __( 'Invalid entry.', 'freelancer-time-log-pro' ) ), 400 );
+		}
+
+		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
+		$row = $wpdb->get_row( $wpdb->prepare( "SELECT id, user_id FROM {$table} WHERE id = %d", $id ), ARRAY_A );
+
+		if ( ! $row ) {
+			wp_send_json_error( array( 'message' => __( 'Entry not found.', 'freelancer-time-log-pro' ) ), 404 );
+		}
+
+		if ( ! $this->can_manage() && (int) $row['user_id'] !== $user_id ) {
+			wp_send_json_error( array( 'message' => __( 'Not allowed', 'freelancer-time-log-pro' ) ), 403 );
+		}
+
+		$project_key = isset( $_POST['project_key'] ) ? sanitize_text_field( wp_unslash( $_POST['project_key'] ) ) : '';
+		$ticket      = isset( $_POST['ticket'] ) ? sanitize_text_field( wp_unslash( $_POST['ticket'] ) ) : '';
+		$tag         = isset( $_POST['tag'] ) ? sanitize_text_field( wp_unslash( $_POST['tag'] ) ) : '';
+		$desc        = isset( $_POST['description'] ) ? sanitize_textarea_field( wp_unslash( $_POST['description'] ) ) : '';
+		$billable    = ! empty( $_POST['billable'] ) ? 1 : 0;
+		$hours       = isset( $_POST['hours'] ) ? absint( wp_unslash( $_POST['hours'] ) ) : 0;
+		$minutes     = isset( $_POST['minutes'] ) ? absint( wp_unslash( $_POST['minutes'] ) ) : 0;
+		$date        = isset( $_POST['date'] ) ? sanitize_text_field( wp_unslash( $_POST['date'] ) ) : '';
+
+		$proj = $this->find_project_by_key( $project_key );
+		if ( ! $proj ) {
+			wp_send_json_error( array( 'message' => __( 'Please choose a valid project.', 'freelancer-time-log-pro' ) ), 400 );
+		}
+
+		$hours    = min( 24, $hours );
+		$minutes  = min( 59, $minutes );
+		$duration = ( $hours * HOUR_IN_SECONDS ) + ( $minutes * MINUTE_IN_SECONDS );
+
+		if ( $duration < 1 ) {
+			wp_send_json_error( array( 'message' => __( 'Please enter a duration greater than zero.', 'freelancer-time-log-pro' ) ), 400 );
+		}
+
+		// Interpret the submitted Y-m-d as local noon, then convert to GMT.
+		$ended_at_gmt = time();
+		if ( preg_match( '/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/', $date ) ) {
+			$parts = array_map( 'intval', explode( '-', $date ) );
+			$local = gmmktime( 12, 0, 0, $parts[1], $parts[2], $parts[0] );
+
+			if ( false !== $local ) {
+				$ended_at_gmt = $local - $this->gmt_offset();
+			}
+		}
+
+		$rate = (float) $proj['rate'];
+
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
+		$ok = $wpdb->update(
+			$table,
+			array(
+				'client_user_id'   => (int) $proj['client_user_id'],
+				'project'          => (string) $proj['project'],
+				'project_label'    => (string) $proj['label'],
+				'ticket'           => $ticket,
+				'description'      => $desc,
+				'tag'              => $tag,
+				'billable'         => $billable,
+				'hourly_rate'      => $rate,
+				'started_at_gmt'   => $ended_at_gmt - $duration,
+				'ended_at_gmt'     => $ended_at_gmt,
+				'duration_seconds' => $duration,
+				'created_at_gmt'   => $ended_at_gmt,
+			),
+			array( 'id' => $id ),
+			array( '%d', '%s', '%s', '%s', '%s', '%s', '%d', '%f', '%d', '%d', '%d', '%d' ),
+			array( '%d' )
+		);
+
+		if ( false === $ok ) {
+			$err = $wpdb->last_error ? $wpdb->last_error : __( 'Database write failed.', 'freelancer-time-log-pro' );
+			wp_send_json_error( array( 'message' => $err ), 500 );
+		}
+
+		wp_send_json_success( array( 'duration_seconds' => $duration ) );
+	}
+
+	/**
 	 * Flip the billable flag on an entry.
 	 */
 	public function ajax_toggle_billable() {
@@ -2295,9 +2398,25 @@ class FRTLP_Time_Tracker {
 				echo '<td class="tg-num tg-muted">' . esc_html( $this->fmt_money( $rate ) ) . '</td>';
 				echo '<td class="tg-num tg-strong">' . esc_html( $this->fmt_money( $amount ) ) . '</td>';
 
+				$edit_key   = $this->make_project_key( (int) $r['client_user_id'], (string) $r['project'] );
+				$edit_date  = get_date_from_gmt( gmdate( 'Y-m-d H:i:s', (int) $r['created_at_gmt'] ), 'Y-m-d' );
+				$edit_hours = (int) floor( $seconds / 3600 );
+				$edit_mins  = (int) floor( ( $seconds % 3600 ) / 60 );
+
 				echo '<td class="tg-actions-col"><div class="tg-rowmenu">'
 					. '<button type="button" class="tg-rowmenu-btn" aria-haspopup="true" aria-expanded="false"><span class="dashicons dashicons-ellipsis"></span></button>'
 					. '<div class="tg-rowmenu-list">'
+					. '<button type="button" class="awd-ttt-edit"'
+						. ' data-id="' . esc_attr( (string) $r['id'] ) . '"'
+						. ' data-project-key="' . esc_attr( $edit_key ) . '"'
+						. ' data-date="' . esc_attr( $edit_date ) . '"'
+						. ' data-hours="' . esc_attr( (string) $edit_hours ) . '"'
+						. ' data-minutes="' . esc_attr( (string) $edit_mins ) . '"'
+						. ' data-ticket="' . esc_attr( (string) ( $r['ticket'] ?? '' ) ) . '"'
+						. ' data-tag="' . esc_attr( (string) ( $r['tag'] ?? '' ) ) . '"'
+						. ' data-desc="' . esc_attr( (string) ( $r['description'] ?? '' ) ) . '"'
+						. ' data-billable="' . esc_attr( $billable ? '1' : '0' ) . '">'
+						. esc_html__( 'Edit entry', 'freelancer-time-log-pro' ) . '</button>'
 					. '<button type="button" class="awd-ttt-reopen" data-id="' . esc_attr( (string) $r['id'] ) . '">' . esc_html__( 'Resume this entry', 'freelancer-time-log-pro' ) . '</button>'
 					. '<button type="button" class="awd-ttt-del tg-danger" data-id="' . esc_attr( (string) $r['id'] ) . '">' . esc_html__( 'Delete', 'freelancer-time-log-pro' ) . '</button>'
 					. '</div></div></td>';

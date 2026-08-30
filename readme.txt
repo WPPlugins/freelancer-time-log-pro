@@ -4,7 +4,7 @@ Tags: time tracking, time tracker, admin bar, invoicing, freelancers
 Requires at least: 6.0
 Tested up to: 7.0
 Requires PHP: 7.4
-Stable tag: 1.1.5
+Stable tag: 1.1.6
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -17,6 +17,7 @@ TimeGuard (formerly Freelancer Time Log Pro) is a lightweight time tracker for f
 * Start / pause / resume timer in the WordPress admin bar
 * Draggable floating timer that survives page loads
 * Add entries by hand when you forgot to start the timer
+* Edit any logged entry afterwards — correct the project, date, duration, tag, billable flag or description
 * Client + project assignment, ticket number, tag and description
 * Hourly rate per project, billable toggle per entry, automatic earnings
 * This week / this month / all time overview with summary cards
@@ -55,6 +56,9 @@ No. The database, option names and text domain are unchanged. Existing entries g
 4. Save-entry modal
 
 == Changelog ==
+
+= 1.1.6 =
+* New: edit a logged entry. The row menu on the Entries screen now has an "Edit entry" action that opens the entry form prefilled with its project, date, duration, ticket, tag, billable flag and description, so you can correct a mistake without deleting and re-adding it. Earnings, billable share and project totals recalculate from the saved values. Editing follows the same ownership rules as deleting: you can only edit your own entries.
 
 = 1.1.5 =
 * New: exports now end with a totals row for time and amount. In Excel these are live SUM formulas, so the totals update if you add or remove rows.
@@ -104,6 +108,9 @@ No. The database, option names and text domain are unchanged. Existing entries g
 * Initial public release.
 
 == Upgrade Notice ==
+
+= 1.1.6 =
+Adds an "Edit entry" action so you can correct a logged entry instead of deleting and re-adding it. No database changes.
 
 = 1.1.5 =
 Adds a totals row (time and amount) to CSV and Excel exports.

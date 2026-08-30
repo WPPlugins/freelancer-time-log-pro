@@ -15,6 +15,8 @@
 	var serverSkew = 0;
 	var tickTimer = null;
 	var prefill = null;
+	var editId = 0;
+	var manualDefaultDate = "";
 
 	var LS_STATE = "frtlp_tlog_state_v2";
 	var LS_POS = "frtlp_tlog_float_pos_v1";
@@ -424,17 +426,65 @@
 	 * Manual entry modal
 	 * ------------------------------------------------------- */
 
-	function openManual() {
+	// Reset the shared modal back to a blank "new entry" form.
+	function resetManualFields() {
+		$("#tg-manual-date").val(manualDefaultDate || "");
+		$("#tg-manual-hours").val("1");
+		$("#tg-manual-minutes").val("0");
+		$("#tg-manual-ticket").val("");
+		$("#tg-manual-tag").val("");
+		$("#tg-manual-desc").val("");
+		$("#tg-manual-billable").prop("checked", true);
+	}
+
+	function showManual() {
 		$("#tg-manual-backdrop").removeClass("awd-ttt-hidden");
 		$("#tg-manual-modal").removeClass("awd-ttt-hidden");
+		makeDraggable($("#tg-manual-modal .awd-ttt-modal-inner").first(), $("#tg-manual-modal .awd-ttt-modal-header").first(), "frtlp_tlog_manual_pos_v1");
+	}
+
+	function openManual() {
+		editId = 0;
+		$("#tg-manual-title").text(t("new_title", "New time entry"));
+		$("#tg-manual-save").text(t("save_entry", "Save entry"));
+		resetManualFields();
+		showManual();
 		preselectProject($("#tg-manual-project"));
 		$("#tg-manual-project").trigger("focus");
-		makeDraggable($("#tg-manual-modal .awd-ttt-modal-inner").first(), $("#tg-manual-modal .awd-ttt-modal-header").first(), "frtlp_tlog_manual_pos_v1");
+	}
+
+	// Open the same modal to edit an existing entry, prefilled from its row.
+	function openEdit(data) {
+		editId = parseInt(data.id, 10) || 0;
+		if (!editId) { return; }
+
+		$("#tg-manual-title").text(t("edit_title", "Edit time entry"));
+		$("#tg-manual-save").text(t("save_changes", "Save changes"));
+
+		var $proj = $("#tg-manual-project");
+		var key = data.projectKey || "";
+		if (key && $proj.find('option[value="' + String(key).replace(/"/g, '\\"') + '"]').length) {
+			$proj.val(key);
+		}
+
+		$("#tg-manual-date").val(data.date || manualDefaultDate || "");
+		$("#tg-manual-hours").val(String(parseInt(data.hours, 10) || 0));
+		$("#tg-manual-minutes").val(String(parseInt(data.minutes, 10) || 0));
+		$("#tg-manual-ticket").val(data.ticket || "");
+		$("#tg-manual-tag").val(data.tag || "");
+		$("#tg-manual-desc").val(data.desc || "");
+		$("#tg-manual-billable").prop("checked", String(data.billable) === "1");
+
+		showManual();
+		$("#tg-manual-project").trigger("focus");
 	}
 
 	function closeManual() {
 		$("#tg-manual-backdrop").addClass("awd-ttt-hidden");
 		$("#tg-manual-modal").addClass("awd-ttt-hidden");
+		editId = 0;
+		$("#tg-manual-title").text(t("new_title", "New time entry"));
+		$("#tg-manual-save").text(t("save_entry", "Save entry"));
 	}
 
 	/* ---------------------------------------------------------
@@ -757,9 +807,9 @@
 			return;
 		}
 
-		$save.prop("disabled", true).text(t("saving", "Saving..."));
-
-		ajax("frtlp_tlog_manual_entry", {
+		var isEdit = editId > 0;
+		var action = isEdit ? "frtlp_tlog_update_entry" : "frtlp_tlog_manual_entry";
+		var payload = {
 			project_key: projectKey,
 			date: $("#tg-manual-date").val(),
 			hours: hours,
@@ -768,7 +818,16 @@
 			tag: $("#tg-manual-tag").val(),
 			description: $("#tg-manual-desc").val(),
 			billable: $("#tg-manual-billable").is(":checked") ? 1 : 0
-		})
+		};
+		if (isEdit) {
+			payload.id = editId;
+		}
+
+		var savingLabel = isEdit ? t("save_changes", "Save changes") : t("save_entry", "Save entry");
+
+		$save.prop("disabled", true).text(t("saving", "Saving..."));
+
+		ajax(action, payload)
 			.done(function (res) {
 				if (res && res.success) {
 					rememberProject(projectKey);
@@ -781,8 +840,27 @@
 				notify(errorFrom(null, xhr));
 			})
 			.always(function () {
-				$save.prop("disabled", false).text(t("save_entry", "Save entry"));
+				$save.prop("disabled", false).text(savingLabel);
 			});
+	});
+
+	// Edit an existing entry: open the shared modal, prefilled from the row.
+	$(document).on("click", ".awd-ttt-edit", function (e) {
+		e.preventDefault();
+
+		var $btn = $(this);
+		closeRowMenus();
+		openEdit({
+			id: $btn.data("id"),
+			projectKey: $btn.attr("data-project-key"),
+			date: $btn.attr("data-date"),
+			hours: $btn.attr("data-hours"),
+			minutes: $btn.attr("data-minutes"),
+			ticket: $btn.attr("data-ticket"),
+			tag: $btn.attr("data-tag"),
+			desc: $btn.attr("data-desc"),
+			billable: $btn.attr("data-billable")
+		});
 	});
 
 	// Row menus.
@@ -975,6 +1053,8 @@
 	$(function () {
 		TG = window.FRTLP_TLOG || TG;
 		i18n = TG.i18n || {};
+
+		manualDefaultDate = $("#tg-manual-date").val() || "";
 
 		applyFloatPos();
 		makeDraggable($float(), $("#awd-ttt-float-handle"), LS_POS);
