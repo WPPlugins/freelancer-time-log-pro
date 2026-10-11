@@ -2,7 +2,7 @@
 # This file is distributed under the GPLv2 or later.
 msgid ""
 msgstr ""
-"Project-Id-Version: TimeGuard - Freelancer Time Log Pro 1.1.6\n"
+"Project-Id-Version: TimeGuard - Freelancer Time Log Pro 1.2.1\n"
 "Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/freelancer-time-log-pro\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
@@ -424,5 +424,402 @@ msgstr[1] ""
 
 msgid "%d project row was skipped: choose a client, enter a project name, and avoid duplicates."
 msgid_plural "%d project rows were skipped: choose a client, enter a project name, and avoid duplicates."
+msgstr[0] ""
+msgstr[1] ""
+
+#: freelancer-time-log-pro.php:2094
+msgid "Timer running"
+msgstr ""
+
+#: freelancer-time-log-pro.php:2095
+msgid "The running timer is added when you stop it."
+msgstr ""
+
+#: freelancer-time-log-pro.php:2097
+msgid "Timer paused"
+msgstr ""
+
+#: freelancer-time-log-pro.php:2098
+msgid "A paused timer is waiting to be finalized or resumed."
+msgstr ""
+
+#: freelancer-time-log-pro.php:2100
+msgid "Time logged"
+msgstr ""
+
+#: freelancer-time-log-pro.php:2101
+msgid "All time you logged in this period."
+msgstr ""
+
+#: freelancer-time-log-pro.php:2103
+msgid "Nothing logged yet"
+msgstr ""
+
+#: freelancer-time-log-pro.php:2109
+msgid "No time yet"
+msgstr ""
+
+#: freelancer-time-log-pro.php:2111
+msgid "Healthy ratio"
+msgstr ""
+
+#: freelancer-time-log-pro.php:2113
+msgid "Mixed"
+msgstr ""
+
+#: freelancer-time-log-pro.php:2115
+msgid "Mostly non-billable"
+msgstr ""
+
+#: freelancer-time-log-pro.php:2126
+msgid "Set a project rate, then apply it under Settings."
+msgstr ""
+
+#: freelancer-time-log-pro.php:2128
+msgid "Earning"
+msgstr ""
+
+#: freelancer-time-log-pro.php:2129
+msgid "Billable time multiplied by each entry's rate."
+msgstr ""
+
+#: freelancer-time-log-pro.php:2131
+msgid "No earnings yet"
+msgstr ""
+
+#: freelancer-time-log-pro.php:2137
+msgid "No entries yet"
+msgstr ""
+
+#: freelancer-time-log-pro.php:2141
+#, php-format
+msgid "Last entry %s ago"
+msgstr ""
+
+#: freelancer-time-log-pro.php:2143
+msgid "Logged today"
+msgstr ""
+
+#: freelancer-time-log-pro.php:2164
+msgid "total"
+msgstr ""
+
+#: freelancer-time-log-pro.php:2177
+msgid "Toggle billable per entry in the table below."
+msgstr ""
+
+#: freelancer-time-log-pro.php:2179
+#, php-format
+msgid "billable (%d%%)"
+msgstr ""
+
+#: freelancer-time-log-pro.php:2192
+msgid "earned"
+msgstr ""
+
+#: freelancer-time-log-pro.php:2205
+msgid "Export them per project or client as Excel or CSV."
+msgstr ""
+
+#: freelancer-time-log-pro.php:2307
+msgid "timer running"
+msgstr ""
+
+#: freelancer-time-log-pro.php:2309
+msgid "timer paused"
+msgstr ""
+
+#: freelancer-time-log-pro.php:2311
+msgid "timer idle"
+msgstr ""
+
+#: freelancer-time-log-pro.php:2124
+#, php-format
+msgid "%d entry without a rate"
+msgid_plural "%d entries without a rate"
+msgstr[0] ""
+msgstr[1] ""
+
+#: freelancer-time-log-pro.php:2206
+msgid "entry"
+msgid_plural "entries"
+msgstr[0] ""
+msgstr[1] ""
+
+#: freelancer-time-log-pro.php:810
+msgid "Planning"
+msgstr ""
+
+#: freelancer-time-log-pro.php:2487
+msgid "Calendar"
+msgstr ""
+
+#: freelancer-time-log-pro.php:3204
+msgid "Note"
+msgstr ""
+
+#: freelancer-time-log-pro.php:3208
+msgid "Appointment"
+msgstr ""
+
+#: freelancer-time-log-pro.php:3212
+msgid "Deadline"
+msgstr ""
+
+#: freelancer-time-log-pro.php:3216
+msgid "Work"
+msgstr ""
+
+#: freelancer-time-log-pro.php:3220
+msgid "Time off"
+msgstr ""
+
+#: freelancer-time-log-pro.php:3352
+msgid "Invalid date range."
+msgstr ""
+
+#: freelancer-time-log-pro.php:3391
+msgid "Please enter a title."
+msgstr ""
+
+#: freelancer-time-log-pro.php:3400
+msgid "Please choose a valid start date."
+msgstr ""
+
+#: freelancer-time-log-pro.php:3406
+msgid "The end date is before the start date."
+msgstr ""
+
+#: freelancer-time-log-pro.php:3415
+msgid "The end time is before the start time."
+msgstr ""
+
+#: freelancer-time-log-pro.php:3438
+msgid "Item not found."
+msgstr ""
+
+#: freelancer-time-log-pro.php:3455
+msgid "The item could not be saved."
+msgstr ""
+
+#: freelancer-time-log-pro.php:3539
+msgid "Today"
+msgstr ""
+
+#: freelancer-time-log-pro.php:3540
+msgid "Tomorrow"
+msgstr ""
+
+#: freelancer-time-log-pro.php:3541
+msgid "Upcoming"
+msgstr ""
+
+#: freelancer-time-log-pro.php:3542
+msgid "The next 30 days"
+msgstr ""
+
+#: freelancer-time-log-pro.php:3543
+msgid "Nothing planned. Click a day in the calendar to add something."
+msgstr ""
+
+#: freelancer-time-log-pro.php:3544
+msgid "Nothing planned on this day."
+msgstr ""
+
+#: freelancer-time-log-pro.php:3545
+msgid "Add to this day"
+msgstr ""
+
+#: freelancer-time-log-pro.php:3546
+msgid "Back to upcoming"
+msgstr ""
+
+#: freelancer-time-log-pro.php:3547
+msgid "All day"
+msgstr ""
+
+#: freelancer-time-log-pro.php:3549
+#, php-format
+msgid "+%d more"
+msgstr ""
+
+#: freelancer-time-log-pro.php:3551
+#, php-format
+msgid "%d days"
+msgstr ""
+
+#: freelancer-time-log-pro.php:3552
+msgid "New planning item"
+msgstr ""
+
+#: freelancer-time-log-pro.php:3553
+msgid "Edit planning item"
+msgstr ""
+
+#: freelancer-time-log-pro.php:3556
+msgid "Delete this planning item?"
+msgstr ""
+
+#: freelancer-time-log-pro.php:3557
+msgid "Tip: drag across several days to plan a period, such as a holiday."
+msgstr ""
+
+#: freelancer-time-log-pro.php:3561
+msgid "New item"
+msgstr ""
+
+#: freelancer-time-log-pro.php:3571
+msgid "Notes, appointments, deadlines and time off at a glance. Click a day to add, drag across days for a period."
+msgstr ""
+
+#: freelancer-time-log-pro.php:3580
+msgid "Previous month"
+msgstr ""
+
+#: freelancer-time-log-pro.php:3582
+msgid "Next month"
+msgstr ""
+
+#: freelancer-time-log-pro.php:3585
+msgid "Show types"
+msgstr ""
+
+#: freelancer-time-log-pro.php:3620
+msgid "Title"
+msgstr ""
+
+#: freelancer-time-log-pro.php:3621
+msgid "e.g. Call with client, Holiday in Portugal"
+msgstr ""
+
+#: freelancer-time-log-pro.php:3623
+msgid "Type"
+msgstr ""
+
+#: freelancer-time-log-pro.php:3635
+msgid "Start date"
+msgstr ""
+
+#: freelancer-time-log-pro.php:3639
+msgid "End date"
+msgstr ""
+
+#: freelancer-time-log-pro.php:3646
+msgid "All day (no time)"
+msgstr ""
+
+#: freelancer-time-log-pro.php:3651
+msgid "Start time"
+msgstr ""
+
+#: freelancer-time-log-pro.php:3655
+msgid "End time (optional)"
+msgstr ""
+
+#: freelancer-time-log-pro.php:3660
+msgid "Notes"
+msgstr ""
+
+#: freelancer-time-log-pro.php:3661
+msgid "Anything to remember?"
+msgstr ""
+
+#: freelancer-time-log-pro.php:750
+#, php-format
+msgid "%1$d planning item(s) use \"%2$s\". When you save, they move to \"%3$s\". Remove this type?"
+msgstr ""
+
+#: freelancer-time-log-pro.php:751
+msgid "Keep at least one type."
+msgstr ""
+
+#: freelancer-time-log-pro.php:752
+msgid "You can have up to 12 types."
+msgstr ""
+
+#: freelancer-time-log-pro.php:753
+msgid "Unsaved changes"
+msgstr ""
+
+#: freelancer-time-log-pro.php:3150
+msgid "Choose the types you can give planning items, and their colours."
+msgstr ""
+
+#: freelancer-time-log-pro.php:3157
+msgid "General"
+msgstr ""
+
+#: freelancer-time-log-pro.php:3160
+msgid "Settings sections"
+msgstr ""
+
+#: freelancer-time-log-pro.php:3381
+msgid "Keep at least one calendar type. Nothing was changed."
+msgstr ""
+
+#: freelancer-time-log-pro.php:3779
+msgid "Agenda"
+msgstr ""
+
+#: freelancer-time-log-pro.php:3790
+msgid "Drag to move"
+msgstr ""
+
+#: freelancer-time-log-pro.php:3797
+msgid "Collapse"
+msgstr ""
+
+#: freelancer-time-log-pro.php:3798
+msgid "Hide agenda"
+msgstr ""
+
+#: freelancer-time-log-pro.php:3905
+msgid "Calendar types"
+msgstr ""
+
+#: freelancer-time-log-pro.php:3906
+msgid "Rename a type or change its colour at any time: items keep their type. When you remove a type, its items move to the first type in the list."
+msgstr ""
+
+#: freelancer-time-log-pro.php:3917
+msgid "Colour"
+msgstr ""
+
+#: freelancer-time-log-pro.php:3919
+msgid "Name"
+msgstr ""
+
+#: freelancer-time-log-pro.php:3927
+msgid "Remove type"
+msgstr ""
+
+#: freelancer-time-log-pro.php:3936
+msgid "Add type"
+msgstr ""
+
+#: freelancer-time-log-pro.php:3937
+msgid "Quick colours for the last row"
+msgstr ""
+
+#: freelancer-time-log-pro.php:3938
+msgid "Quick colours:"
+msgstr ""
+
+#: freelancer-time-log-pro.php:3949
+msgid "e.g. Workshop"
+msgstr ""
+
+#: freelancer-time-log-pro.php:3951
+msgid "New"
+msgstr ""
+
+#: freelancer-time-log-pro.php:3956
+msgid "Up to 12 types. The first type is the default for new items."
+msgstr ""
+
+#: freelancer-time-log-pro.php:3924
+#, php-format
+msgid "%d item"
+msgid_plural "%d items"
 msgstr[0] ""
 msgstr[1] ""

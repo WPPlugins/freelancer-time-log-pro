@@ -1050,6 +1050,930 @@
 	 * Boot
 	 * ------------------------------------------------------- */
 
+	/* ---------------------------------------------------------
+	 * Planning (calendar)
+	 *
+	 * The month grid is drawn here from JSON the page prints, so moving
+	 * between months, saving and deleting never reload the page.
+	 * Dates are plain "Y-m-d" strings in the site's timezone; all date
+	 * maths runs in UTC so daylight-saving changes can never shift a day.
+	 * ------------------------------------------------------- */
+
+	var PLAN_LANES = 3;
+	var LS_PLAN_HIDDEN = "frtlp_tlog_plan_hidden_v1";
+
+	var plan = null;
+
+	function pd(str) {
+		var p = String(str).split("-");
+		return Date.UTC(+p[0], +p[1] - 1, +p[2]);
+	}
+
+	function ymd(ms) {
+		var d = new Date(ms);
+		return d.getUTCFullYear() + "-" + String(d.getUTCMonth() + 1).padStart(2, "0") + "-" + String(d.getUTCDate()).padStart(2, "0");
+	}
+
+	function addDays(str, n) {
+		return ymd(pd(str) + n * 86400000);
+	}
+
+	function daysBetween(a, b) {
+		return Math.round((pd(b) - pd(a)) / 86400000);
+	}
+
+	function windowFor(month) {
+		var first = month + "-01";
+		var dow = new Date(pd(first)).getUTCDay();
+		var back = (dow - plan.startOfWeek + 7) % 7;
+		var from = addDays(first, -back);
+		return { from: from, to: addDays(from, 41) };
+	}
+
+	function shiftMonth(month, n) {
+		var p = month.split("-");
+		var d = new Date(Date.UTC(+p[0], +p[1] - 1 + n, 1));
+		return d.getUTCFullYear() + "-" + String(d.getUTCMonth() + 1).padStart(2, "0");
+	}
+
+	function fmtDate(str, opts) {
+		try {
+			return new Intl.DateTimeFormat(plan.locale, $.extend({ timeZone: "UTC" }, opts)).format(new Date(pd(str)));
+		} catch (e) {
+			return new Intl.DateTimeFormat("en", $.extend({ timeZone: "UTC" }, opts)).format(new Date(pd(str)));
+		}
+	}
+
+	function pt(key, fallback) {
+		return (plan && plan.i18n && plan.i18n[key]) || fallback || "";
+	}
+
+	function kindOf(key) {
+		for (var i = 0; i < plan.kinds.length; i++) {
+			if (plan.kinds[i].key === key) {
+				return plan.kinds[i];
+			}
+		}
+		return plan.kinds[0];
+	}
+
+	function hasKind(key) {
+		return plan.kinds.some(function (k) { return k.key === key; });
+	}
+
+	// Default type for a new item: the preferred one if it still exists,
+	// otherwise the first type in the list.
+	function defaultKind(preferred) {
+		return preferred && hasKind(preferred) ? preferred : plan.kinds[0].key;
+	}
+
+	// Readable text on a solid bar of any colour the user picked.
+	function inkFor(hex) {
+		var m = /^#?([0-9a-f]{6})$/i.exec(hex || "");
+		if (!m) { return "#fff"; }
+		var n = parseInt(m[1], 16);
+		var lin = [n >> 16 & 255, n >> 8 & 255, n & 255].map(function (c) {
+			c /= 255;
+			return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+		});
+		var L = 0.2126 * lin[0] + 0.7152 * lin[1] + 0.0722 * lin[2];
+		return L > 0.4 ? "#0f172a" : "#fff";
+	}
+
+	function el(tag, cls, text) {
+		var n = document.createElement(tag);
+		if (cls) { n.className = cls; }
+		if (text !== undefined && text !== null) { n.textContent = text; }
+		return n;
+	}
+
+	function visibleItems() {
+		return plan.items.filter(function (it) {
+			return !plan.hidden[it.kind];
+		});
+	}
+
+	function timeLabel(it) {
+		if (!it.startTime) {
+			return "";
+		}
+		return it.endTime ? it.startTime + "–" + it.endTime : it.startTime;
+	}
+
+	function sortItems(list) {
+		return list.slice().sort(function (a, b) {
+			if (a.start !== b.start) { return a.start < b.start ? -1 : 1; }
+			var la = daysBetween(a.start, a.end), lb = daysBetween(b.start, b.end);
+			if (la !== lb) { return lb - la; }
+			if ((a.startTime || "") !== (b.startTime || "")) {
+				// Timed items (appointments, deadlines) before all-day notes,
+				// so a busy day hides a note behind "+N more", not a meeting.
+				if (!a.startTime) { return 1; }
+				if (!b.startTime) { return -1; }
+				return a.startTime < b.startTime ? -1 : 1;
+			}
+			return a.id - b.id;
+		});
+	}
+
+	/* ---------- Rendering ---------- */
+
+	function renderPlan() {
+		var monthStart = plan.month + "-01";
+		document.getElementById("tg-plan-month").textContent = fmtDate(monthStart, { month: "long", year: "numeric" });
+
+		renderLegend();
+		renderHead();
+		renderGrid();
+		renderSide();
+	}
+
+	function renderLegend() {
+		var box = document.getElementById("tg-plan-legend");
+		box.textContent = "";
+		plan.kinds.forEach(function (k) {
+			var b = el("button", "tg-plan-chip" + (plan.hidden[k.key] ? " is-off" : ""));
+			b.type = "button";
+			b.style.setProperty("--kc", k.color);
+			b.setAttribute("aria-pressed", plan.hidden[k.key] ? "false" : "true");
+			b.setAttribute("data-kind", k.key);
+			b.appendChild(el("i"));
+			b.appendChild(document.createTextNode(k.label));
+			box.appendChild(b);
+		});
+	}
+
+	function renderHead() {
+		var head = document.getElementById("tg-plan-head");
+		head.textContent = "";
+		for (var i = 0; i < 7; i++) {
+			var d = addDays(plan.from, i);
+			var c = el("div", "tg-plan-wd", fmtDate(d, { weekday: "short" }));
+			var dow = new Date(pd(d)).getUTCDay();
+			if (dow === 0 || dow === 6) { c.className += " is-weekend"; }
+			head.appendChild(c);
+		}
+	}
+
+	function renderGrid() {
+		var grid = document.getElementById("tg-plan-grid");
+		grid.textContent = "";
+
+		var items = sortItems(visibleItems());
+
+		for (var w = 0; w < 6; w++) {
+			var ws = addDays(plan.from, w * 7);
+			var we = addDays(ws, 6);
+			var week = el("div", "tg-plan-week");
+			week.style.setProperty("--lanes", String(PLAN_LANES));
+
+			// Day cells (background layer).
+			for (var d = 0; d < 7; d++) {
+				var date = addDays(ws, d);
+				var cell = el("div", "tg-plan-day");
+				var dow = new Date(pd(date)).getUTCDay();
+				cell.setAttribute("data-date", date);
+				cell.style.gridColumn = String(d + 1);
+				if (date.slice(0, 7) !== plan.month) { cell.className += " is-out"; }
+				if (dow === 0 || dow === 6) { cell.className += " is-weekend"; }
+				if (date === plan.today) { cell.className += " is-today"; }
+				if (date < plan.today) { cell.className += " is-past"; }
+				if (date === plan.selected) { cell.className += " is-selected"; }
+
+				var num = el("button", "tg-plan-num", String(+date.slice(8)));
+				num.type = "button";
+				num.setAttribute("data-date", date);
+				num.setAttribute("aria-label", fmtDate(date, { weekday: "long", day: "numeric", month: "long" }));
+				cell.appendChild(num);
+				week.appendChild(cell);
+			}
+
+			// Lanes: multi-day items first so periods stay on top, as bars.
+			var lanesEnd = [];
+			var hiddenPerDay = [0, 0, 0, 0, 0, 0, 0];
+
+			items.forEach(function (it) {
+				if (it.end < ws || it.start > we) {
+					return;
+				}
+				var s = Math.max(0, daysBetween(ws, it.start));
+				var e = Math.min(6, daysBetween(ws, it.end));
+
+				var lane = 0;
+				while (lane < lanesEnd.length && lanesEnd[lane] >= s) {
+					lane++;
+				}
+				lanesEnd[lane] = e;
+
+				if (lane >= PLAN_LANES) {
+					for (var x = s; x <= e; x++) { hiddenPerDay[x]++; }
+					return;
+				}
+
+				var k = kindOf(it.kind);
+				var multi = it.start !== it.end;
+				var ev = el("button", "tg-plan-ev" + (multi ? " is-multi" : " is-single"));
+				ev.type = "button";
+				ev.setAttribute("data-id", String(it.id));
+				ev.style.setProperty("--kc", k.color);
+				ev.style.setProperty("--kt", inkFor(k.color));
+				ev.style.gridColumn = (s + 1) + " / " + (e + 2);
+				ev.style.gridRow = String(lane + 2);
+				if (it.start >= ws) { ev.className += " is-start"; }
+				if (it.end <= we) { ev.className += " is-end"; }
+				if (it.end < plan.today) { ev.className += " is-past"; }
+
+				var tip = it.title + " · " + k.label;
+				if (timeLabel(it)) { tip += " · " + timeLabel(it); }
+				ev.title = tip;
+
+				if (!multi) { ev.appendChild(el("i", "tg-plan-ev-dot")); }
+				if (timeLabel(it) && (!multi || it.start >= ws)) {
+					ev.appendChild(el("span", "tg-plan-ev-time", it.startTime));
+				}
+				ev.appendChild(el("span", "tg-plan-ev-title", it.title));
+				week.appendChild(ev);
+			});
+
+			for (var h = 0; h < 7; h++) {
+				if (!hiddenPerDay[h]) { continue; }
+				var more = el("button", "tg-plan-more", pt("more", "+%d more").replace("%d", hiddenPerDay[h]));
+				more.type = "button";
+				more.setAttribute("data-date", addDays(ws, h));
+				more.style.gridColumn = String(h + 1);
+				more.style.gridRow = String(PLAN_LANES + 2);
+				week.appendChild(more);
+			}
+
+			grid.appendChild(week);
+		}
+	}
+
+	function relativeDay(date) {
+		if (date === plan.today) { return pt("today", "Today"); }
+		if (date === addDays(plan.today, 1)) { return pt("tomorrow", "Tomorrow"); }
+		return fmtDate(date, { weekday: "short", day: "numeric", month: "short" });
+	}
+
+	function agendaRow(it, onDate) {
+		var k = kindOf(it.kind);
+		var row = el("button", "tg-plan-row");
+		row.type = "button";
+		row.setAttribute("data-id", String(it.id));
+		row.style.setProperty("--kc", k.color);
+
+		var meta = el("span", "tg-plan-row-meta");
+		var len = daysBetween(it.start, it.end) + 1;
+		if (timeLabel(it) && (!onDate || onDate === it.start)) {
+			meta.appendChild(el("span", "tg-plan-badge", timeLabel(it)));
+		} else if (len > 1) {
+			meta.appendChild(el("span", "tg-plan-badge", pt("days", "%d days").replace("%d", len)));
+		} else {
+			meta.appendChild(el("span", "tg-plan-badge is-soft", pt("all_day", "All day")));
+		}
+		meta.appendChild(el("span", "tg-plan-row-kind", k.label));
+
+		var body = el("span", "tg-plan-row-body");
+		body.appendChild(el("span", "tg-plan-row-title", it.title));
+		if (len > 1) {
+			body.appendChild(el("span", "tg-plan-row-sub",
+				fmtDate(it.start, { day: "numeric", month: "short" }) + " – " + fmtDate(it.end, { day: "numeric", month: "short" })));
+		}
+		if (it.notes) {
+			body.appendChild(el("span", "tg-plan-row-notes", it.notes));
+		}
+
+		row.appendChild(meta);
+		row.appendChild(body);
+		return row;
+	}
+
+	function sideTitle(title, sub) {
+		document.getElementById("tg-plan-side-title").textContent = title;
+		document.getElementById("tg-plan-side-sub").textContent = sub || "";
+	}
+
+	function renderSide() {
+		var side = document.getElementById("tg-plan-side-body");
+		side.textContent = "";
+
+		if (plan.selected) {
+			var date = plan.selected;
+			var rel = relativeDay(date);
+			var generic = fmtDate(date, { weekday: "short", day: "numeric", month: "short" });
+			sideTitle(fmtDate(date, { weekday: "long", day: "numeric", month: "long" }), rel === generic ? fmtDate(date, { year: "numeric" }) : rel);
+
+			var acts = el("div", "tg-plan-side-actions");
+			var add = el("button", "tg-btn tg-btn-primary tg-btn-sm", pt("add_here", "Add to this day"));
+			add.type = "button";
+			add.id = "tg-plan-add-day";
+			add.setAttribute("data-date", date);
+			var back = el("button", "tg-btn tg-btn-secondary tg-btn-sm", pt("back", "Back to upcoming"));
+			back.type = "button";
+			back.id = "tg-plan-back";
+			acts.appendChild(add);
+			acts.appendChild(back);
+			side.appendChild(acts);
+
+			var dayItems = sortItems(plan.items.filter(function (it) {
+				return it.start <= date && it.end >= date;
+			}));
+			if (!dayItems.length) {
+				side.appendChild(el("p", "tg-plan-empty", pt("day_empty", "Nothing planned on this day.")));
+				return;
+			}
+			var list = el("div", "tg-plan-list");
+			dayItems.forEach(function (it) { list.appendChild(agendaRow(it, date)); });
+			side.appendChild(list);
+			return;
+		}
+
+		sideTitle(pt("upcoming", "Upcoming"), pt("upcoming_sub", "The next 30 days"));
+
+		var up = sortItems(plan.upcoming.filter(function (it) { return !plan.hidden[it.kind]; }));
+		if (!up.length) {
+			side.appendChild(el("p", "tg-plan-empty", pt("nothing", "Nothing planned.")));
+			return;
+		}
+
+		// Group by the day the item is "next" relevant: ongoing periods sit
+		// under today.
+		var groups = {};
+		var order = [];
+		up.forEach(function (it) {
+			var key = it.start < plan.today ? plan.today : it.start;
+			if (!groups[key]) { groups[key] = []; order.push(key); }
+			groups[key].push(it);
+		});
+		order.sort();
+
+		order.forEach(function (key) {
+			var g = el("div", "tg-plan-group");
+			g.appendChild(el("div", "tg-plan-group-label" + (key === plan.today ? " is-today" : ""), relativeDay(key)));
+			var list = el("div", "tg-plan-list");
+			groups[key].forEach(function (it) { list.appendChild(agendaRow(it, key)); });
+			g.appendChild(list);
+			side.appendChild(g);
+		});
+	}
+
+	/* ---------- Floating agenda panel ----------
+	 * A window of its own on wide screens: drag it by the bar, collapse it
+	 * to the bar, or hide it (the "Agenda" button brings it back). Where it
+	 * sits and how it looks is remembered per browser. On narrow screens
+	 * it is simply a block under the calendar.
+	 */
+
+	var LS_PLAN_FLOAT = "frtlp_tlog_plan_float_v1";
+	var floatState = { x: null, y: null, min: false, hidden: false };
+
+	function isFloating() {
+		return !window.matchMedia || window.matchMedia("(min-width: 783px)").matches;
+	}
+
+	function saveFloat() {
+		try { localStorage.setItem(LS_PLAN_FLOAT, JSON.stringify(floatState)); } catch (e) {}
+	}
+
+	function clampFloat() {
+		var box = document.getElementById("tg-plan-side");
+		if (!box || !isFloating() || floatState.x === null) {
+			if (box) { box.style.left = ""; box.style.top = ""; }
+			return;
+		}
+		var w = box.offsetWidth, h = box.offsetHeight;
+		var maxX = Math.max(8, window.innerWidth - w - 8);
+		var maxY = Math.max(40, window.innerHeight - Math.min(h, 120) - 8);
+		floatState.x = Math.min(maxX, Math.max(8, floatState.x));
+		floatState.y = Math.min(maxY, Math.max(40, floatState.y));
+		box.style.left = floatState.x + "px";
+		box.style.top = floatState.y + "px";
+		box.style.right = "auto";
+		box.style.bottom = "auto";
+	}
+
+	function applyFloat() {
+		var box = document.getElementById("tg-plan-side");
+		box.classList.toggle("is-min", !!floatState.min);
+		box.classList.toggle("is-hidden", !!floatState.hidden);
+		var minBtn = document.getElementById("tg-plan-side-min");
+		minBtn.setAttribute("aria-expanded", floatState.min ? "false" : "true");
+		var tog = document.getElementById("tg-plan-toggle");
+		tog.setAttribute("aria-pressed", floatState.hidden ? "false" : "true");
+		tog.classList.toggle("is-on", !floatState.hidden);
+		clampFloat();
+	}
+
+	function showFloat() {
+		floatState.hidden = false;
+		floatState.min = false;
+		applyFloat();
+		saveFloat();
+	}
+
+	function initFloat() {
+		try {
+			var saved = JSON.parse(localStorage.getItem(LS_PLAN_FLOAT) || "null");
+			if (saved && typeof saved === "object") { $.extend(floatState, saved); }
+		} catch (e) {}
+
+		var box = document.getElementById("tg-plan-side");
+		var bar = document.getElementById("tg-plan-side-bar");
+		var drag2 = null;
+
+		bar.addEventListener("pointerdown", function (e) {
+			if (!isFloating() || e.button !== 0 || e.target.closest(".tg-plan-side-btn")) { return; }
+			var r = box.getBoundingClientRect();
+			drag2 = { dx: e.clientX - r.left, dy: e.clientY - r.top };
+			box.classList.add("is-dragging");
+			bar.setPointerCapture(e.pointerId);
+			e.preventDefault();
+		});
+		bar.addEventListener("pointermove", function (e) {
+			if (!drag2) { return; }
+			floatState.x = e.clientX - drag2.dx;
+			floatState.y = e.clientY - drag2.dy;
+			clampFloat();
+		});
+		function endDrag() {
+			if (!drag2) { return; }
+			drag2 = null;
+			box.classList.remove("is-dragging");
+			saveFloat();
+		}
+		bar.addEventListener("pointerup", endDrag);
+		bar.addEventListener("pointercancel", endDrag);
+
+		// Double-click the bar to put it back in its corner.
+		bar.addEventListener("dblclick", function (e) {
+			if (e.target.closest(".tg-plan-side-btn")) { return; }
+			floatState.x = null;
+			floatState.y = null;
+			box.style.left = box.style.top = box.style.right = box.style.bottom = "";
+			saveFloat();
+		});
+
+		document.getElementById("tg-plan-side-min").addEventListener("click", function () {
+			floatState.min = !floatState.min;
+			applyFloat();
+			saveFloat();
+		});
+		document.getElementById("tg-plan-side-close").addEventListener("click", function () {
+			floatState.hidden = true;
+			applyFloat();
+			saveFloat();
+			document.getElementById("tg-plan-toggle").focus();
+		});
+		document.getElementById("tg-plan-toggle").addEventListener("click", function () {
+			floatState.hidden = !floatState.hidden;
+			if (!floatState.hidden) { floatState.min = false; }
+			applyFloat();
+			saveFloat();
+		});
+
+		window.addEventListener("resize", clampFloat);
+		applyFloat();
+	}
+
+	/* ---------- Data ---------- */
+
+	function loadPlan(month) {
+		var win = windowFor(month);
+		var $grid = $("#tg-plan-grid").addClass("is-loading");
+
+		return ajax("frtlp_tlog_plan_list", { from: win.from, to: win.to })
+			.done(function (res) {
+				if (!res || !res.success) {
+					notify(errorFrom(res));
+					return;
+				}
+				plan.month = month;
+				plan.from = win.from;
+				plan.to = win.to;
+				plan.items = res.data.items || [];
+				plan.upcoming = res.data.upcoming || [];
+				if (plan.selected && (plan.selected < plan.from || plan.selected > plan.to)) {
+					plan.selected = "";
+				}
+				renderPlan();
+				try {
+					window.history.replaceState(null, "", plan.baseUrl + "&month=" + month);
+				} catch (e) {}
+			})
+			.fail(function (xhr) {
+				notify(errorFrom(null, xhr));
+			})
+			.always(function () {
+				$grid.removeClass("is-loading");
+			});
+	}
+
+	function findItem(id) {
+		id = parseInt(id, 10);
+		var all = plan.items.concat(plan.upcoming);
+		for (var i = 0; i < all.length; i++) {
+			if (all[i].id === id) { return all[i]; }
+		}
+		return null;
+	}
+
+	/* ---------- Modal ---------- */
+
+	function planError(msg) {
+		var $e = $("#tg-plan-error");
+		if (msg) {
+			$e.text(msg).removeClass("awd-ttt-hidden");
+		} else {
+			$e.text("").addClass("awd-ttt-hidden");
+		}
+	}
+
+	function setAllDay(on) {
+		$("#tg-plan-allday").prop("checked", on);
+		$("#tg-plan-times").toggleClass("awd-ttt-hidden", on);
+	}
+
+	function openPlanModal(it, start, end, kind) {
+		var editing = !!(it && it.id);
+		var $inner = $("#tg-plan-modal .awd-ttt-modal-inner");
+
+		// Always open centred; the header can still be dragged.
+		$inner.removeClass("awd-ttt-modal-manual").css({ left: "", top: "", right: "", bottom: "" });
+
+		$("#tg-plan-title").text(editing ? pt("edit_item", "Edit planning item") : pt("new_item", "New planning item"));
+		$("#tg-plan-id").val(editing ? it.id : 0);
+		$("#tg-plan-name").val(editing ? it.title : "");
+		$("#tg-plan-notes").val(editing ? it.notes : "");
+		$("#tg-plan-start").val(editing ? it.start : start);
+		$("#tg-plan-end").val(editing ? it.end : (end || start));
+		$("#tg-plan-t1").val(editing ? it.startTime : "");
+		$("#tg-plan-t2").val(editing ? it.endTime : "");
+		setAllDay(!(editing && it.startTime));
+		$('input[name="tg-plan-kind"][value="' + (editing && hasKind(it.kind) ? it.kind : defaultKind(kind)) + '"]').prop("checked", true);
+		$("#tg-plan-delete").toggleClass("awd-ttt-hidden", !editing);
+		planError("");
+
+		$("#tg-plan-backdrop, #tg-plan-modal").removeClass("awd-ttt-hidden");
+		makeDraggable($inner.first(), $("#tg-plan-modal .awd-ttt-modal-header").first(), "frtlp_tlog_plan_pos_v1");
+		setTimeout(function () { $("#tg-plan-name").trigger("focus"); }, 30);
+	}
+
+	function closePlanModal() {
+		$("#tg-plan-backdrop, #tg-plan-modal").addClass("awd-ttt-hidden");
+	}
+
+	function savePlan() {
+		var title = $.trim($("#tg-plan-name").val());
+		var start = $("#tg-plan-start").val();
+		var end = $("#tg-plan-end").val() || start;
+		var allDay = $("#tg-plan-allday").is(":checked");
+
+		if (!title) {
+			planError(pt("need_title", "Please enter a title."));
+			$("#tg-plan-name").trigger("focus");
+			return;
+		}
+		if (!start || end < start) {
+			planError(pt("bad_range", "The end date is before the start date."));
+			return;
+		}
+
+		var $btn = $("#tg-plan-save").prop("disabled", true);
+		planError("");
+
+		ajax("frtlp_tlog_plan_save", {
+			id: $("#tg-plan-id").val(),
+			title: title,
+			notes: $("#tg-plan-notes").val(),
+			kind: $('input[name="tg-plan-kind"]:checked').val() || defaultKind(),
+			start: start,
+			end: end,
+			start_time: allDay ? "" : $("#tg-plan-t1").val(),
+			end_time: allDay ? "" : $("#tg-plan-t2").val()
+		})
+			.done(function (res) {
+				if (!res || !res.success) {
+					planError(errorFrom(res));
+					return;
+				}
+				closePlanModal();
+				// Jump to the month of the item when it was planned elsewhere.
+				var month = start.slice(0, 7);
+				if (start > plan.to || end < plan.from) {
+					loadPlan(month);
+				} else {
+					loadPlan(plan.month);
+				}
+			})
+			.fail(function (xhr) {
+				planError(errorFrom(null, xhr));
+			})
+			.always(function () {
+				$btn.prop("disabled", false);
+			});
+	}
+
+	function deletePlan() {
+		var id = $("#tg-plan-id").val();
+		if (!id || id === "0" || !window.confirm(pt("confirm_del", "Delete this planning item?"))) {
+			return;
+		}
+		ajax("frtlp_tlog_plan_delete", { id: id })
+			.done(function (res) {
+				if (!res || !res.success) {
+					planError(errorFrom(res));
+					return;
+				}
+				closePlanModal();
+				loadPlan(plan.month);
+			})
+			.fail(function (xhr) {
+				planError(errorFrom(null, xhr));
+			});
+	}
+
+	/* ---------- Drag to select a period ---------- */
+
+	var drag = null;
+
+	function markRange(a, b) {
+		var lo = a < b ? a : b;
+		var hi = a < b ? b : a;
+		$("#tg-plan-grid .tg-plan-day").each(function () {
+			var d = this.getAttribute("data-date");
+			this.classList.toggle("is-range", d >= lo && d <= hi);
+		});
+	}
+
+	function clearRange() {
+		$("#tg-plan-grid .tg-plan-day.is-range").removeClass("is-range");
+	}
+
+	function dayAt(x, y) {
+		var n = document.elementFromPoint(x, y);
+		var cell = n && n.closest ? n.closest(".tg-plan-day") : null;
+		return cell ? cell.getAttribute("data-date") : "";
+	}
+
+	/* ---------- Init ---------- */
+
+	function initPlanning() {
+		var dataEl = document.getElementById("tg-plan-data");
+		if (!dataEl) {
+			return;
+		}
+
+		try {
+			plan = JSON.parse(dataEl.textContent);
+		} catch (e) {
+			return;
+		}
+
+		plan.selected = "";
+		plan.hidden = {};
+		try {
+			plan.hidden = JSON.parse(localStorage.getItem(LS_PLAN_HIDDEN) || "{}") || {};
+		} catch (e2) {}
+
+		renderPlan();
+		initFloat();
+
+		$("#tg-plan-prev").on("click", function () { loadPlan(shiftMonth(plan.month, -1)); });
+		$("#tg-plan-next").on("click", function () { loadPlan(shiftMonth(plan.month, 1)); });
+		$("#tg-plan-today").on("click", function () {
+			plan.selected = plan.today;
+			if (floatState.hidden || floatState.min) { showFloat(); }
+			var m = plan.today.slice(0, 7);
+			if (m === plan.month) { renderPlan(); } else { loadPlan(m); }
+		});
+		$("#tg-plan-new").on("click", function () {
+			var d = plan.selected || (plan.today.slice(0, 7) === plan.month ? plan.today : plan.month + "-01");
+			openPlanModal(null, d, d);
+		});
+
+		// Legend chips filter types on and off; remembered per browser.
+		$("#tg-plan-legend").on("click", ".tg-plan-chip", function () {
+			var k = this.getAttribute("data-kind");
+			if (plan.hidden[k]) { delete plan.hidden[k]; } else { plan.hidden[k] = 1; }
+			try { localStorage.setItem(LS_PLAN_HIDDEN, JSON.stringify(plan.hidden)); } catch (e) {}
+			renderPlan();
+		});
+
+		var $grid = $("#tg-plan-grid");
+
+		// Existing item: edit.
+		$grid.on("click", ".tg-plan-ev", function (e) {
+			e.stopPropagation();
+			var it = findItem(this.getAttribute("data-id"));
+			if (it) { openPlanModal(it); }
+		});
+
+		// Day number or "+N more": show that day in the side panel.
+		$grid.on("click", ".tg-plan-num, .tg-plan-more", function (e) {
+			e.stopPropagation();
+			plan.selected = this.getAttribute("data-date");
+			renderPlan();
+			if (floatState.hidden || floatState.min) { showFloat(); }
+		});
+
+		// Empty part of a day: press, optionally drag across days, release.
+		$grid.on("pointerdown", ".tg-plan-day", function (e) {
+			if (e.button !== 0 || $(e.target).closest(".tg-plan-num, .tg-plan-ev, .tg-plan-more").length) {
+				return;
+			}
+			var date = this.getAttribute("data-date");
+			drag = { start: date, end: date, touch: e.pointerType === "touch" };
+			markRange(date, date);
+			if (!drag.touch) { e.preventDefault(); }
+		});
+
+		$(document).on("pointermove.tgplan", function (e) {
+			if (!drag || drag.touch) { return; }
+			var d = dayAt(e.clientX, e.clientY);
+			if (d && d !== drag.end) {
+				drag.end = d;
+				markRange(drag.start, d);
+			}
+		});
+
+		$(document).on("pointerup.tgplan pointercancel.tgplan", function (e) {
+			if (!drag) { return; }
+			var a = drag.start < drag.end ? drag.start : drag.end;
+			var b = drag.start < drag.end ? drag.end : drag.start;
+			var cancelled = e.type === "pointercancel";
+			drag = null;
+			clearRange();
+			if (cancelled) { return; }
+			openPlanModal(null, a, b, a !== b ? "off" : "");
+		});
+
+		// Side panel.
+		$("#tg-plan-side").on("click", ".tg-plan-row", function () {
+			var it = findItem(this.getAttribute("data-id"));
+			if (it) { openPlanModal(it); }
+		}).on("click", "#tg-plan-add-day", function () {
+			var d = this.getAttribute("data-date");
+			openPlanModal(null, d, d);
+		}).on("click", "#tg-plan-back", function () {
+			plan.selected = "";
+			renderPlan();
+		});
+
+		// Modal.
+		$("#tg-plan-allday").on("change", function () {
+			setAllDay(this.checked);
+			if (!this.checked) { $("#tg-plan-t1").trigger("focus"); }
+		});
+		$("#tg-plan-start").on("change", function () {
+			var s = this.value;
+			var $end = $("#tg-plan-end");
+			if (s && (!$end.val() || $end.val() < s)) { $end.val(s); }
+		});
+		$("#tg-plan-form").on("submit", function (e) {
+			e.preventDefault();
+			savePlan();
+		});
+		$("#tg-plan-save").on("click", savePlan);
+		$("#tg-plan-delete").on("click", deletePlan);
+		$("#tg-plan-close, #tg-plan-cancel, #tg-plan-backdrop").on("click", closePlanModal);
+		$(document).on("keydown.tgplan", function (e) {
+			if (e.key === "Escape" && !$("#tg-plan-modal").hasClass("awd-ttt-hidden")) {
+				closePlanModal();
+			}
+		});
+	}
+
+	/* ---------------------------------------------------------
+	 * Settings > Calendar: types editor
+	 * ------------------------------------------------------- */
+
+	function initKindsEditor() {
+		var $list = $("#tg-kinds");
+		if (!$list.length) {
+			return;
+		}
+
+		var name = $list.data("name");
+		var presets = String($list.data("presets") || "").split(",");
+		var dirty = false;
+		var lastRow = null;
+
+		function rows() {
+			return $list.children(".tg-kind-row");
+		}
+
+		// Field names follow the row order, so the saved order is what you see.
+		function renumber() {
+			rows().each(function (i) {
+				$(this).find("[data-field], input[name]").each(function () {
+					var field = this.getAttribute("data-field") || (this.name.match(/\[(key|label|color)\]$/) || [])[1];
+					if (field) {
+						this.setAttribute("data-field", field);
+						this.name = name + "[" + i + "][" + field + "]";
+					}
+				});
+			});
+			$("#tg-kind-add").prop("disabled", rows().length >= 12);
+		}
+
+		function markDirty() {
+			dirty = true;
+			$("#tg-kinds-hint").text(t("kind_unsaved", "Unsaved changes"));
+		}
+
+		function syncPreview($row) {
+			var color = $row.find('input[type="color"]').val();
+			var label = $.trim($row.find(".tg-kind-label").val());
+			$row.find(".tg-kind-swatch, .tg-kind-preview").each(function () {
+				this.style.setProperty("--kc", color);
+			});
+			$row.find(".tg-kind-preview > span").text(label || "…");
+		}
+
+		function nextColor() {
+			var used = rows().map(function () {
+				return String($(this).find('input[type="color"]').val()).toLowerCase();
+			}).get();
+			for (var i = 0; i < presets.length; i++) {
+				if (used.indexOf(presets[i].toLowerCase()) === -1) {
+					return presets[i];
+				}
+			}
+			return presets[0] || "#2563eb";
+		}
+
+		$list.on("input change", "input", function () {
+			var $row = $(this).closest(".tg-kind-row");
+			lastRow = $row;
+			syncPreview($row);
+			markDirty();
+		});
+
+		$list.on("focusin", ".tg-kind-row", function () {
+			lastRow = $(this);
+			rows().removeClass("is-current");
+			lastRow.addClass("is-current");
+		});
+
+		$("#tg-kind-add").on("click", function () {
+			if (rows().length >= 12) {
+				notify(t("kind_max", "You can have up to 12 types."));
+				return;
+			}
+			var tpl = document.getElementById("tg-kind-template");
+			var $row = $(tpl.content.firstElementChild.cloneNode(true));
+			$row.find('input[type="color"]').val(nextColor());
+			$list.append($row);
+			renumber();
+			syncPreview($row);
+			markDirty();
+			$row.find(".tg-kind-label").trigger("focus");
+		});
+
+		// Quick colours apply to the row you last worked in.
+		$(".tg-kind-presets").on("click", ".tg-kind-preset", function () {
+			var $row = lastRow && lastRow.closest("body").length ? lastRow : rows().last();
+			$row.find('input[type="color"]').val(this.getAttribute("data-color"));
+			syncPreview($row);
+			markDirty();
+		});
+
+		$list.on("click", ".tg-kind-remove", function () {
+			var $row = $(this).closest(".tg-kind-row");
+			if (rows().length <= 1) {
+				notify(t("kind_last", "Keep at least one type."));
+				return;
+			}
+			var used = parseInt($row.attr("data-usage"), 10) || 0;
+			if (used > 0) {
+				var $first = rows().not($row).first();
+				var msg = t("kind_remove_used", '%1$d planning item(s) use "%2$s". When you save, they move to "%3$s". Remove this type?')
+					.replace("%1$d", used)
+					.replace("%2$s", $.trim($row.find(".tg-kind-label").val()))
+					.replace("%3$s", $.trim($first.find(".tg-kind-label").val()));
+				if (!window.confirm(msg)) {
+					return;
+				}
+			}
+			$row.remove();
+			lastRow = null;
+			renumber();
+			markDirty();
+		});
+
+		$("#tg-kinds-form").on("submit", function () {
+			dirty = false;
+		});
+
+		$(window).on("beforeunload", function () {
+			if (dirty) {
+				return t("kind_unsaved", "Unsaved changes");
+			}
+		});
+
+		renumber();
+	}
+
 	$(function () {
 		TG = window.FRTLP_TLOG || TG;
 		i18n = TG.i18n || {};
@@ -1063,5 +1987,44 @@
 
 		refreshState();
 		initProjectsPage();
+		initStatCards();
+		initPlanning();
+		initKindsEditor();
 	});
+
+	/**
+	 * Count the numeric stat cards up from zero, like the other Guard
+	 * plugins. The server already printed the final value, so without JS
+	 * (or with reduced motion) nothing changes.
+	 */
+	function initStatCards() {
+		var grid = document.getElementById("tg-cards");
+		if (!grid || !window.requestAnimationFrame) {
+			return;
+		}
+		if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+			return;
+		}
+
+		[].forEach.call(grid.querySelectorAll("[data-count]"), function (el, i) {
+			var to = parseInt(el.getAttribute("data-count"), 10) || 0;
+			if (to <= 0) {
+				return;
+			}
+			el.textContent = "0";
+			setTimeout(function () {
+				var dur = 900;
+				var start = performance.now();
+				function step(now) {
+					var p = Math.min(1, (now - start) / dur);
+					var e = 1 - Math.pow(1 - p, 3);
+					el.textContent = String(Math.round(to * e));
+					if (p < 1) {
+						requestAnimationFrame(step);
+					}
+				}
+				requestAnimationFrame(step);
+			}, 270 + i * 90);
+		});
+	}
 })(jQuery);

@@ -4,7 +4,8 @@
  *
  * Options and transient timer state are removed. The entries table is
  * deliberately left in place so that uninstalling never destroys billing
- * history; drop wp_frtlp_time_entries by hand if you really want it gone.
+ * history; drop wp_frtlp_time_entries (and wp_frtlp_planning for the
+ * calendar) by hand if you really want them gone.
  *
  * @package freelancer-time-log-pro
  */

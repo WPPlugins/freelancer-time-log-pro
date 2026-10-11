@@ -3,7 +3,7 @@
  * Plugin Name: TimeGuard - Freelancer Time Log Pro
  * Plugin URI:  https://www.alentejowebdesign.nl/
  * Description: A lightweight and efficient time tracker for freelancers to log, manage, and review working hours, rates and earnings.
- * Version:     1.1.6
+ * Version:     1.2.1
  * Requires at least: 6.0
  * Requires PHP: 7.4
  * Author:      Fred van der Meijde - Alentejo Webdesign
@@ -21,7 +21,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 if ( ! defined( 'FRTLP_VERSION' ) ) {
-	define( 'FRTLP_VERSION', '1.1.6' );
+	define( 'FRTLP_VERSION', '1.2.1' );
 }
 
 if ( ! defined( 'FRTLP_FILE' ) ) {
@@ -47,10 +47,11 @@ if ( ! class_exists( 'FRTLP_Time_Tracker', false ) ) {
  */
 class FRTLP_Time_Tracker {
 
-	const DB_VERSION               = '1.2.1';
+	const DB_VERSION               = '1.3.0';
 	const DB_VERSION_OPTION        = 'frtlp_tlog_db_version';
 	const OPTION_PROJECTS          = 'frtlp_tlog_projects';
 	const OPTION_SETTINGS          = 'frtlp_tlog_settings_opts';
+	const OPTION_PLAN_KINDS        = 'frtlp_tlog_plan_kinds';
 	const USERMETA_RUNNING         = 'frtlp_tlog_running';
 	const LEGACY_DB_VERSION_OPTION = 'awd_ttt_db_version';
 	const LEGACY_OPTION_PROJECTS   = 'awd_ttt_projects';
@@ -68,6 +69,7 @@ class FRTLP_Time_Tracker {
 		'projects' => '',
 		'settings' => '',
 		'export'   => '',
+		'planning' => '',
 	);
 
 	/**
@@ -99,6 +101,11 @@ class FRTLP_Time_Tracker {
 		add_action( 'wp_ajax_frtlp_tlog_delete_all', array( $this, 'ajax_delete_all' ) );
 		add_action( 'wp_ajax_frtlp_tlog_delete_project', array( $this, 'ajax_delete_project' ) );
 
+		// Planning (calendar).
+		add_action( 'wp_ajax_frtlp_tlog_plan_list', array( $this, 'ajax_plan_list' ) );
+		add_action( 'wp_ajax_frtlp_tlog_plan_save', array( $this, 'ajax_plan_save' ) );
+		add_action( 'wp_ajax_frtlp_tlog_plan_delete', array( $this, 'ajax_plan_delete' ) );
+
 		// CSV export.
 		add_action( 'admin_post_frtlp_tlog_export_csv', array( $this, 'export_csv' ) );
 		add_action( 'admin_post_frtlp_tlog_restore_projects', array( $this, 'handle_restore_projects' ) );
@@ -129,6 +136,14 @@ class FRTLP_Time_Tracker {
 	private function table(): string {
 		global $wpdb;
 		return $wpdb->prefix . 'frtlp_time_entries';
+	}
+
+	/**
+	 * Planning (calendar) table name.
+	 */
+	private function plan_table(): string {
+		global $wpdb;
+		return $wpdb->prefix . 'frtlp_planning';
 	}
 
 	/**
@@ -342,6 +357,28 @@ class FRTLP_Time_Tracker {
 		) {$charset};";
 
 		dbDelta( $sql ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.SchemaChange, WordPress.DB.DirectDatabaseQuery.DirectQuery
+
+		// Planning items. Dates are stored as plain local calendar dates
+		// (the site's timezone), not timestamps: "Friday the 16th" must stay
+		// Friday the 16th whatever the server or the visitor's clock says.
+		$plan_table = $this->plan_table();
+		$plan_sql   = "CREATE TABLE {$plan_table} (
+			id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+			user_id BIGINT UNSIGNED NOT NULL,
+			title VARCHAR(190) NOT NULL,
+			notes TEXT NULL,
+			kind VARCHAR(20) NOT NULL DEFAULT 'note',
+			start_date DATE NOT NULL,
+			end_date DATE NOT NULL,
+			start_time CHAR(5) NOT NULL DEFAULT '',
+			end_time CHAR(5) NOT NULL DEFAULT '',
+			created_at_gmt BIGINT UNSIGNED NOT NULL,
+			updated_at_gmt BIGINT UNSIGNED NOT NULL,
+			PRIMARY KEY  (id),
+			KEY user_dates (user_id, start_date, end_date)
+		) {$charset};";
+
+		dbDelta( $plan_sql ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.SchemaChange, WordPress.DB.DirectDatabaseQuery.DirectQuery
 
 		update_option( self::DB_VERSION_OPTION, self::DB_VERSION );
 
@@ -709,6 +746,11 @@ class FRTLP_Time_Tracker {
 				'confirm_discard'        => __( 'Discard the tracked time without saving?', 'freelancer-time-log-pro' ),
 				'invalid_duration'       => __( 'Please enter a duration greater than zero.', 'freelancer-time-log-pro' ),
 				'unsaved'                => __( 'You have unsaved project changes.', 'freelancer-time-log-pro' ),
+				/* translators: 1: number of items, 2: type being removed, 3: type the items move to */
+				'kind_remove_used'       => __( '%1$d planning item(s) use "%2$s". When you save, they move to "%3$s". Remove this type?', 'freelancer-time-log-pro' ),
+				'kind_last'              => __( 'Keep at least one type.', 'freelancer-time-log-pro' ),
+				'kind_max'               => __( 'You can have up to 12 types.', 'freelancer-time-log-pro' ),
+				'kind_unsaved'           => __( 'Unsaved changes', 'freelancer-time-log-pro' ),
 			),
 		);
 
@@ -769,6 +811,15 @@ class FRTLP_Time_Tracker {
 			array( $this, 'projects_page' )
 		);
 
+		$this->hooks['planning'] = add_submenu_page(
+			'frtlp-tlog',
+			__( 'Planning', 'freelancer-time-log-pro' ),
+			__( 'Planning', 'freelancer-time-log-pro' ),
+			'read',
+			'frtlp-tlog-planning',
+			array( $this, 'planning_page' )
+		);
+
 		$this->hooks['export'] = add_submenu_page(
 			'frtlp-tlog',
 			__( 'Export', 'freelancer-time-log-pro' ),
@@ -798,6 +849,16 @@ class FRTLP_Time_Tracker {
 			array(
 				'type'              => 'array',
 				'sanitize_callback' => array( $this, 'sanitize_projects' ),
+				'default'           => array(),
+			)
+		);
+
+		register_setting(
+			'frtlp_tlog_plan_group',
+			self::OPTION_PLAN_KINDS,
+			array(
+				'type'              => 'array',
+				'sanitize_callback' => array( $this, 'sanitize_plan_kinds' ),
 				'default'           => array(),
 			)
 		);
@@ -1036,8 +1097,8 @@ class FRTLP_Time_Tracker {
 						<p class="tg-choice-sub"><?php esc_html_e( 'Finalize this entry now, or resume to keep tracking.', 'freelancer-time-log-pro' ); ?></p>
 						<p class="tg-choice-actions">
 							<button type="button" class="tg-btn tg-btn-primary" id="awd-ttt-choice-finalize"><?php esc_html_e( 'Finalize', 'freelancer-time-log-pro' ); ?></button>
-							<button type="button" class="tg-btn tg-btn-ghost" id="awd-ttt-choice-resume"><?php esc_html_e( 'Resume', 'freelancer-time-log-pro' ); ?></button>
-							<button type="button" class="tg-btn tg-btn-danger-link" id="awd-ttt-choice-discard"><?php esc_html_e( 'Discard', 'freelancer-time-log-pro' ); ?></button>
+							<button type="button" class="tg-btn tg-btn-secondary" id="awd-ttt-choice-resume"><?php esc_html_e( 'Resume', 'freelancer-time-log-pro' ); ?></button>
+							<button type="button" class="tg-btn tg-btn-danger" id="awd-ttt-choice-discard"><?php esc_html_e( 'Discard', 'freelancer-time-log-pro' ); ?></button>
 						</p>
 					</div>
 
@@ -1082,7 +1143,7 @@ class FRTLP_Time_Tracker {
 				</div>
 
 				<div class="awd-ttt-modal-footer">
-					<button type="button" class="tg-btn tg-btn-ghost" id="awd-ttt-cancel"><?php esc_html_e( 'Cancel', 'freelancer-time-log-pro' ); ?></button>
+					<button type="button" class="tg-btn tg-btn-secondary" id="awd-ttt-cancel"><?php esc_html_e( 'Cancel', 'freelancer-time-log-pro' ); ?></button>
 					<button type="button" class="tg-btn tg-btn-primary" id="awd-ttt-save"><?php esc_html_e( 'Save', 'freelancer-time-log-pro' ); ?></button>
 				</div>
 			</div>
@@ -1106,7 +1167,7 @@ class FRTLP_Time_Tracker {
 			<div class="awd-ttt-float-body">
 				<div class="awd-ttt-float-time" id="awd-ttt-float-time">00:00:00</div>
 				<div class="awd-ttt-float-actions">
-					<button type="button" class="tg-btn tg-btn-ghost tg-btn-sm" id="awd-ttt-float-stop"><?php esc_html_e( 'Stop', 'freelancer-time-log-pro' ); ?></button>
+					<button type="button" class="tg-btn tg-btn-secondary tg-btn-sm" id="awd-ttt-float-stop"><?php esc_html_e( 'Stop', 'freelancer-time-log-pro' ); ?></button>
 					<button type="button" class="tg-link" id="awd-ttt-float-hide"><?php esc_html_e( 'Hide', 'freelancer-time-log-pro' ); ?></button>
 				</div>
 			</div>
@@ -2026,6 +2087,295 @@ class FRTLP_Time_Tracker {
 	 * ======================================================= */
 
 	/**
+	 * Totals for one user over one period.
+	 *
+	 * Shared by the Entries stat cards and the status strip on the other
+	 * tabs, so both always report the same numbers.
+	 *
+	 * @param int $user_id   User ID.
+	 * @param int $start_gmt Period start (GMT timestamp).
+	 * @param int $end_gmt   Period end (GMT timestamp).
+	 */
+	private function period_totals( int $user_id, int $start_gmt, int $end_gmt ): array {
+		global $wpdb;
+
+		$table = $this->table();
+
+		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
+		$row = $wpdb->get_row(
+			$wpdb->prepare(
+				"SELECT
+					COUNT(*) AS entry_count,
+					COALESCE(SUM(duration_seconds), 0) AS total_seconds,
+					COALESCE(SUM(CASE WHEN billable = 1 THEN duration_seconds ELSE 0 END), 0) AS billable_seconds,
+					COALESCE(SUM(CASE WHEN billable = 1 THEN duration_seconds * hourly_rate / 3600 ELSE 0 END), 0) AS earnings,
+					COALESCE(SUM(CASE WHEN billable = 1 AND ( hourly_rate IS NULL OR hourly_rate <= 0 ) THEN 1 ELSE 0 END), 0) AS unrated
+				 FROM {$table}
+				 WHERE user_id = %d AND created_at_gmt >= %d AND created_at_gmt < %d",
+				$user_id,
+				$start_gmt,
+				$end_gmt
+			),
+			ARRAY_A
+		);
+
+		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
+		$last = (int) $wpdb->get_var( $wpdb->prepare( "SELECT MAX(created_at_gmt) FROM {$table} WHERE user_id = %d", $user_id ) );
+
+		$total    = (int) ( $row['total_seconds'] ?? 0 );
+		$billable = (int) ( $row['billable_seconds'] ?? 0 );
+
+		return array(
+			'entries'  => (int) ( $row['entry_count'] ?? 0 ),
+			'total'    => $total,
+			'billable' => $billable,
+			'pct'      => $total > 0 ? (int) round( ( $billable / $total ) * 100 ) : 0,
+			'earnings' => (float) ( $row['earnings'] ?? 0 ),
+			'unrated'  => (int) ( $row['unrated'] ?? 0 ),
+			'last'     => $last,
+			'timer'    => $this->state_status( $this->get_running_state( $user_id ) ),
+		);
+	}
+
+	/**
+	 * The four status cards, as data: value, label, pill and one line of
+	 * explanation each. The cards and the strip both read from this, so a
+	 * pill and its strip item can never disagree.
+	 *
+	 * Pill colours follow the Guard UI kit: green = fine, blue = info,
+	 * orange = worth a look, off = nothing to report yet.
+	 *
+	 * @param array  $t            Totals from period_totals().
+	 * @param string $period_label Human label of the period.
+	 */
+	private function status_cards( array $t, string $period_label ): array {
+		// Total time: carries the live timer state, because that is what
+		// explains the number while you are working.
+		if ( 'running' === $t['timer'] ) {
+			$total_pill = array( 'green', __( 'Timer running', 'freelancer-time-log-pro' ) );
+			$total_sub  = __( 'The running timer is added when you stop it.', 'freelancer-time-log-pro' );
+		} elseif ( 'paused' === $t['timer'] ) {
+			$total_pill = array( 'orange', __( 'Timer paused', 'freelancer-time-log-pro' ) );
+			$total_sub  = __( 'A paused timer is waiting to be finalized or resumed.', 'freelancer-time-log-pro' );
+		} elseif ( $t['total'] > 0 ) {
+			$total_pill = array( 'blue', __( 'Time logged', 'freelancer-time-log-pro' ) );
+			$total_sub  = __( 'All time you logged in this period.', 'freelancer-time-log-pro' );
+		} else {
+			$total_pill = array( 'off', __( 'Nothing logged yet', 'freelancer-time-log-pro' ) );
+			$total_sub  = __( 'Press Start in the toolbar, or add an entry manually.', 'freelancer-time-log-pro' );
+		}
+
+		// Billable share.
+		if ( $t['total'] <= 0 ) {
+			$bill_pill = array( 'off', __( 'No time yet', 'freelancer-time-log-pro' ) );
+		} elseif ( $t['pct'] >= 70 ) {
+			$bill_pill = array( 'green', __( 'Healthy ratio', 'freelancer-time-log-pro' ) );
+		} elseif ( $t['pct'] >= 40 ) {
+			$bill_pill = array( 'blue', __( 'Mixed', 'freelancer-time-log-pro' ) );
+		} else {
+			$bill_pill = array( 'orange', __( 'Mostly non-billable', 'freelancer-time-log-pro' ) );
+		}
+
+		// Earnings: a billable entry without a rate earns nothing, which is
+		// the one thing here that silently costs money.
+		if ( $t['unrated'] > 0 ) {
+			$earn_pill = array(
+				'orange',
+				/* translators: %d: number of billable entries without an hourly rate */
+				sprintf( _n( '%d entry without a rate', '%d entries without a rate', $t['unrated'], 'freelancer-time-log-pro' ), $t['unrated'] ),
+			);
+			$earn_sub  = __( 'Set a project rate, then apply it under Settings.', 'freelancer-time-log-pro' );
+		} elseif ( $t['earnings'] > 0 ) {
+			$earn_pill = array( 'green', __( 'Earning', 'freelancer-time-log-pro' ) );
+			$earn_sub  = __( 'Billable time multiplied by each entry\'s rate.', 'freelancer-time-log-pro' );
+		} else {
+			$earn_pill = array( 'off', __( 'No earnings yet', 'freelancer-time-log-pro' ) );
+			$earn_sub  = __( 'Billable time multiplied by each entry\'s rate.', 'freelancer-time-log-pro' );
+		}
+
+		// Entries: how recently anything was logged at all.
+		if ( $t['last'] <= 0 ) {
+			$ent_pill = array( 'off', __( 'No entries yet', 'freelancer-time-log-pro' ) );
+		} else {
+			$age = time() - $t['last'];
+			/* translators: %s: human time difference, e.g. "3 days" */
+			$ago = sprintf( __( 'Last entry %s ago', 'freelancer-time-log-pro' ), human_time_diff( $t['last'], time() ) );
+			if ( $age < DAY_IN_SECONDS ) {
+				$ent_pill = array( 'green', __( 'Logged today', 'freelancer-time-log-pro' ) );
+			} elseif ( $age < 7 * DAY_IN_SECONDS ) {
+				$ent_pill = array( 'blue', $ago );
+			} else {
+				$ent_pill = array( 'orange', $ago );
+			}
+		}
+
+		$manage = $this->can_manage();
+
+		return array(
+			array(
+				'key'   => 'total',
+				'title' => __( 'Total Time', 'freelancer-time-log-pro' ),
+				'icon'  => 'clock',
+				'tone'  => 'blue',
+				'acc'   => 'rgba(37,99,235,.13)',
+				'value' => $this->fmt_hm( $t['total'] ),
+				'lbl'   => $period_label,
+				'pill'  => $total_pill,
+				'sub'   => $total_sub,
+				'strip' => __( 'total', 'freelancer-time-log-pro' ),
+				'href'  => '',
+			),
+			array(
+				'key'   => 'billable',
+				'title' => __( 'Billable Time', 'freelancer-time-log-pro' ),
+				'icon'  => 'check',
+				'tone'  => 'green',
+				'acc'   => 'rgba(22,163,74,.13)',
+				'value' => $this->fmt_hm( $t['billable'] ),
+				/* translators: %d: percentage of total time that is billable */
+				'lbl'   => sprintf( __( '%d%% of total', 'freelancer-time-log-pro' ), $t['pct'] ),
+				'pill'  => $bill_pill,
+				'sub'   => __( 'Toggle billable per entry in the table below.', 'freelancer-time-log-pro' ),
+				/* translators: %d: billable percentage */
+				'strip' => sprintf( __( 'billable (%d%%)', 'freelancer-time-log-pro' ), $t['pct'] ),
+				'href'  => '',
+			),
+			array(
+				'key'   => 'earnings',
+				'title' => __( 'Earnings', 'freelancer-time-log-pro' ),
+				'icon'  => 'money',
+				'tone'  => 'amber',
+				'acc'   => 'rgba(180,83,9,.12)',
+				'value' => $this->fmt_money( $t['earnings'] ),
+				'lbl'   => $period_label,
+				'pill'  => $earn_pill,
+				'sub'   => $earn_sub,
+				'strip' => __( 'earned', 'freelancer-time-log-pro' ),
+				'href'  => $manage ? admin_url( 'admin.php?page=frtlp-tlog-projects' ) : '',
+			),
+			array(
+				'key'   => 'entries',
+				'title' => __( 'Entries', 'freelancer-time-log-pro' ),
+				'icon'  => 'chart',
+				'tone'  => 'purple',
+				'acc'   => 'rgba(124,58,237,.12)',
+				'value' => (string) $t['entries'],
+				'count' => $t['entries'],
+				'lbl'   => $period_label,
+				'pill'  => $ent_pill,
+				'sub'   => __( 'Export them per project or client as Excel or CSV.', 'freelancer-time-log-pro' ),
+				'strip' => _n( 'entry', 'entries', $t['entries'], 'freelancer-time-log-pro' ),
+				'href'  => admin_url( 'admin.php?page=frtlp-tlog-export' ),
+			),
+		);
+	}
+
+	/**
+	 * The four status cards on the Entries screen — the HelpGuard /
+	 * WarpGuard anatomy: icon disc + caps title (+ chevron when the card
+	 * links somewhere), the value, a label, a status pill with a pulsing
+	 * dot and one line of plain explanation, over a soft accent hill and a
+	 * faint outline watermark.
+	 *
+	 * @param array  $t            Totals from period_totals().
+	 * @param string $period_label Human label of the period.
+	 */
+	private function render_stat_cards( array $t, string $period_label ): void {
+		$chev = '<span class="tg-stat-chev"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></span>';
+
+		echo '<div id="tg-cards" class="tg-statgrid">';
+
+		foreach ( $this->status_cards( $t, $period_label ) as $c ) {
+			echo '<div class="tg-stat' . ( '' !== $c['href'] ? ' is-link' : '' ) . '" style="--acc:' . esc_attr( $c['acc'] ) . '">';
+			echo '<span class="tg-stat-hill"></span>';
+			echo '<span class="tg-stat-ghost tg-ghost-' . esc_attr( $c['tone'] ) . '">' . $this->icon( $c['icon'], 120 ) . '</span>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+
+			if ( '' !== $c['href'] ) {
+				echo '<a class="tg-stat-overlay" href="' . esc_url( $c['href'] ) . '" aria-label="' . esc_attr( $c['title'] ) . '"></a>';
+			}
+
+			echo '<div class="tg-stat-head">';
+			echo '<span class="tg-stat-disc tg-tone-' . esc_attr( $c['tone'] ) . '">' . $this->icon( $c['icon'], 22 ) . '</span>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+			echo '<span class="tg-stat-title">' . esc_html( $c['title'] ) . '</span>';
+			if ( '' !== $c['href'] ) {
+				echo $chev; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+			}
+			echo '</div>';
+
+			echo '<div class="tg-stat-body">';
+			if ( isset( $c['count'] ) ) {
+				echo '<div class="tg-stat-num" data-count="' . esc_attr( (string) (int) $c['count'] ) . '">' . esc_html( $c['value'] ) . '</div>';
+			} else {
+				echo '<div class="tg-stat-num">' . esc_html( $c['value'] ) . '</div>';
+			}
+			echo '<div class="tg-stat-lbl">' . esc_html( $c['lbl'] ) . '</div>';
+			echo '<span class="tg-stat-pill ' . esc_attr( $c['pill'][0] ) . '"><span class="d"></span>' . esc_html( $c['pill'][1] ) . '</span>';
+			echo '<div class="tg-stat-sub">' . esc_html( $c['sub'] ) . '</div>';
+			echo '</div>';
+
+			echo '</div>';
+		}
+
+		echo '</div>';
+	}
+
+	/**
+	 * The four pills in one line, on every tab but Entries.
+	 *
+	 * Same reasoning as WarpGuard's strip: the cards are 190px tall and
+	 * belong on the screen where you read them; next to a currency field
+	 * you only want to know where the week stands. One row, the four
+	 * values coloured by their pill, and the timer state that explains
+	 * them. The whole strip links back to Entries.
+	 */
+	private function render_status_strip(): void {
+		$user_id = get_current_user_id();
+
+		list( $start_gmt, $end_gmt ) = $this->period_bounds( 'week' );
+
+		$t     = $this->period_totals( $user_id, $start_gmt, $end_gmt );
+		$label = __( 'This week', 'freelancer-time-log-pro' );
+		$tone  = array(
+			'green'  => 'is-green',
+			'blue'   => 'is-blue',
+			'orange' => 'is-orange',
+			'red'    => 'is-orange',
+			'off'    => 'is-muted',
+		);
+
+		echo '<a class="tg-strip" href="' . esc_url( admin_url( 'admin.php?page=frtlp-tlog' ) ) . '">';
+		echo '<span class="tg-strip-period">' . $this->icon( 'clock', 14 ) . esc_html( $label ) . '</span>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+
+		$first = true;
+		foreach ( $this->status_cards( $t, $label ) as $c ) {
+			if ( ! $first ) {
+				echo '<span class="tg-strip-sep"></span>';
+			}
+			$first = false;
+
+			$cls = isset( $tone[ $c['pill'][0] ] ) ? $tone[ $c['pill'][0] ] : 'is-muted';
+
+			printf(
+				'<span class="tg-strip-item %1$s" title="%2$s"><span class="tg-strip-dot"></span><b>%3$s</b> %4$s</span>',
+				esc_attr( $cls ),
+				esc_attr( $c['title'] . ': ' . $c['pill'][1] ),
+				esc_html( $c['value'] ),
+				esc_html( $c['strip'] )
+			);
+		}
+
+		if ( 'running' === $t['timer'] ) {
+			echo '<span class="tg-strip-tail is-green"><span class="tg-strip-bars"><i></i><i></i><i></i></span>' . esc_html__( 'timer running', 'freelancer-time-log-pro' ) . '</span>';
+		} elseif ( 'paused' === $t['timer'] ) {
+			echo '<span class="tg-strip-tail is-orange">' . esc_html__( 'timer paused', 'freelancer-time-log-pro' ) . '</span>';
+		} else {
+			echo '<span class="tg-strip-tail is-muted">' . esc_html__( 'timer idle', 'freelancer-time-log-pro' ) . '</span>';
+		}
+
+		echo '</a>';
+	}
+
+	/**
 	 * Shared page header.
 	 *
 	 * @param string $icon     Dashicon slug.
@@ -2081,6 +2431,9 @@ class FRTLP_Time_Tracker {
 			'check'     => '<circle cx="12" cy="12" r="9"/><path d="m8.5 12 2.5 2.5 5-5"/>',
 			'money'     => '<circle cx="12" cy="12" r="9"/><path d="M15 9.2a3.6 3.6 0 1 0 0 5.6"/><path d="M8 11h5"/><path d="M8 13.5h5"/>',
 			'plus'      => '<path d="M12 5v14"/><path d="M5 12h14"/>',
+			'calendar'  => '<rect x="3" y="4.5" width="18" height="16.5" rx="2.5"/><path d="M3 9.5h18"/><path d="M8 2.5v4"/><path d="M16 2.5v4"/><path d="M7.5 13.5h3"/><path d="M13.5 13.5h3"/><path d="M7.5 17h3"/>',
+			'left'      => '<path d="m15 18-6-6 6-6"/>',
+			'right'     => '<path d="m9 18 6-6-6-6"/>',
 		);
 
 		$d = isset( $paths[ $name ] ) ? $paths[ $name ] : $paths['shield'];
@@ -2136,6 +2489,19 @@ class FRTLP_Time_Tracker {
 				esc_html__( 'Projects', 'freelancer-time-log-pro' )
 			);
 		}
+		echo '</nav>';
+
+		// Planning group.
+		echo '<div class="tg-nav-label">' . esc_html__( 'Planning', 'freelancer-time-log-pro' ) . '</div>';
+		echo '<nav class="tg-nav">';
+		printf(
+			'<a class="tg-nav-a%s" href="%s"%s>%s<span>%s</span></a>',
+			'planning' === $active ? ' is-active' : '',
+			esc_url( admin_url( 'admin.php?page=frtlp-tlog-planning' ) ),
+			'planning' === $active ? ' aria-current="page"' : '',
+			$this->icon( 'calendar' ), // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+			esc_html__( 'Calendar', 'freelancer-time-log-pro' )
+		);
 		echo '</nav>';
 
 		// System group.
@@ -2207,28 +2573,8 @@ class FRTLP_Time_Tracker {
 
 		list( $start_gmt, $end_gmt, $period_label ) = $this->period_bounds( $period );
 
-		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
-		$totals = $wpdb->get_row(
-			$wpdb->prepare(
-				"SELECT
-					COUNT(*) AS entry_count,
-					COALESCE(SUM(duration_seconds), 0) AS total_seconds,
-					COALESCE(SUM(CASE WHEN billable = 1 THEN duration_seconds ELSE 0 END), 0) AS billable_seconds,
-					COALESCE(SUM(CASE WHEN billable = 1 THEN duration_seconds * hourly_rate / 3600 ELSE 0 END), 0) AS earnings
-				 FROM {$table}
-				 WHERE user_id = %d AND created_at_gmt >= %d AND created_at_gmt < %d",
-				$user_id,
-				$start_gmt,
-				$end_gmt
-			),
-			ARRAY_A
-		);
-
-		$total_seconds    = (int) ( $totals['total_seconds'] ?? 0 );
-		$billable_seconds = (int) ( $totals['billable_seconds'] ?? 0 );
-		$earnings         = (float) ( $totals['earnings'] ?? 0 );
-		$entry_count      = (int) ( $totals['entry_count'] ?? 0 );
-		$billable_pct     = $total_seconds > 0 ? (int) round( ( $billable_seconds / $total_seconds ) * 100 ) : 0;
+		$totals      = $this->period_totals( $user_id, $start_gmt, $end_gmt );
+		$entry_count = $totals['entries'];
 
 		$offset = ( $paged - 1 ) * self::PER_PAGE;
 
@@ -2294,50 +2640,7 @@ class FRTLP_Time_Tracker {
 
 		echo '</div></div>';
 
-		$cards = array(
-			array(
-				'ic'    => 'clock',
-				'tone'  => 'blue',
-				'label' => __( 'Total Time', 'freelancer-time-log-pro' ),
-				'value' => $this->fmt_hm( $total_seconds ),
-				'sub'   => $period_labels[ $period ],
-			),
-			array(
-				'ic'    => 'check',
-				'tone'  => 'green',
-				'label' => __( 'Billable Time', 'freelancer-time-log-pro' ),
-				'value' => $this->fmt_hm( $billable_seconds ),
-				/* translators: %d: percentage of total time that is billable */
-				'sub'   => sprintf( __( '%d%% of total', 'freelancer-time-log-pro' ), $billable_pct ),
-			),
-			array(
-				'ic'    => 'money',
-				'tone'  => 'amber',
-				'label' => __( 'Earnings', 'freelancer-time-log-pro' ),
-				'value' => $this->fmt_money( $earnings ),
-				'sub'   => $period_labels[ $period ],
-			),
-			array(
-				'ic'    => 'chart',
-				'tone'  => 'purple',
-				'label' => __( 'Entries', 'freelancer-time-log-pro' ),
-				'value' => (string) $entry_count,
-				'sub'   => $period_labels[ $period ],
-			),
-		);
-
-		echo '<div class="tg-metric-grid">';
-		foreach ( $cards as $c ) {
-			echo '<div class="tg-card tg-metric">';
-			echo '<span class="tg-metric-title">' . esc_html( $c['label'] ) . '</span>';
-			echo '<div class="tg-metric-body">';
-			echo '<span class="tg-metric-disc tg-tone-' . esc_attr( $c['tone'] ) . '">' . $this->icon( $c['ic'], 24 ) . '</span>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
-			echo '<div class="tg-metric-copy">';
-			echo '<span class="tg-metric-value">' . esc_html( $c['value'] ) . '</span>';
-			echo '<span class="tg-metric-foot"><span class="tg-dot tg-dot-' . esc_attr( $c['tone'] ) . '"></span>' . esc_html( $c['sub'] ) . '</span>';
-			echo '</div></div></div>';
-		}
-		echo '</div>';
+		$this->render_stat_cards( $totals, $period_labels[ $period ] );
 
 		echo '<div class="tg-card">';
 
@@ -2470,8 +2773,8 @@ class FRTLP_Time_Tracker {
 		echo '</div>';
 
 		echo '<div class="tg-bulkbar">';
-		echo '<a class="tg-btn tg-btn-ghost" href="' . esc_url( wp_nonce_url( admin_url( 'admin-post.php?action=frtlp_tlog_export_csv&scope=all' ), 'frtlp_tlog_export_csv' ) ) . '"><span class="dashicons dashicons-download"></span>' . esc_html__( 'Export CSV (all)', 'freelancer-time-log-pro' ) . '</a>';
-		echo '<button type="button" class="tg-btn tg-btn-danger-link" id="awd-ttt-delete-all" data-user="' . esc_attr( (string) $user_id ) . '">' . esc_html__( 'Delete all entries', 'freelancer-time-log-pro' ) . '</button>';
+		echo '<a class="tg-btn tg-btn-secondary" href="' . esc_url( wp_nonce_url( admin_url( 'admin-post.php?action=frtlp_tlog_export_csv&scope=all' ), 'frtlp_tlog_export_csv' ) ) . '"><span class="dashicons dashicons-download"></span>' . esc_html__( 'Export CSV (all)', 'freelancer-time-log-pro' ) . '</a>';
+		echo '<button type="button" class="tg-btn tg-btn-danger" id="awd-ttt-delete-all" data-user="' . esc_attr( (string) $user_id ) . '"><span class="dashicons dashicons-trash"></span>' . esc_html__( 'Delete all entries', 'freelancer-time-log-pro' ) . '</button>';
 		echo '</div>';
 
 		$this->render_shell_close();
@@ -2535,7 +2838,7 @@ class FRTLP_Time_Tracker {
 				</div>
 
 				<div class="awd-ttt-modal-footer">
-					<button type="button" class="tg-btn tg-btn-ghost" id="tg-manual-cancel"><?php esc_html_e( 'Cancel', 'freelancer-time-log-pro' ); ?></button>
+					<button type="button" class="tg-btn tg-btn-secondary" id="tg-manual-cancel"><?php esc_html_e( 'Cancel', 'freelancer-time-log-pro' ); ?></button>
 					<button type="button" class="tg-btn tg-btn-primary" id="tg-manual-save"><?php esc_html_e( 'Save entry', 'freelancer-time-log-pro' ); ?></button>
 				</div>
 			</div>
@@ -2687,6 +2990,7 @@ class FRTLP_Time_Tracker {
 		settings_errors( self::OPTION_PROJECTS );
 
 		$this->render_shell_open( 'projects' );
+		$this->render_status_strip();
 
 		$this->page_header(
 			'dashicons-portfolio',
@@ -2830,17 +3134,48 @@ class FRTLP_Time_Tracker {
 
 		$settings = $this->get_settings();
 
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only view parameter.
+		$tab = isset( $_GET['tab'] ) && 'calendar' === sanitize_key( wp_unslash( $_GET['tab'] ) ) ? 'calendar' : 'general';
+
 		echo '<div class="wrap tg-wrap">';
-		settings_errors( self::OPTION_SETTINGS );
+		settings_errors( 'calendar' === $tab ? self::OPTION_PLAN_KINDS : self::OPTION_SETTINGS );
 
 		$this->render_shell_open( 'settings' );
+		$this->render_status_strip();
 
 		$this->page_header(
 			'',
 			__( 'Settings', 'freelancer-time-log-pro' ),
-			__( 'Set your currency and the default rate for new projects.', 'freelancer-time-log-pro' ),
-			'<span class="tg-head-emblem tg-tone-blue">' . $this->icon( 'gear', 30 ) . '</span>'
+			'calendar' === $tab
+				? __( 'Choose the types you can give planning items, and their colours.', 'freelancer-time-log-pro' )
+				: __( 'Set your currency and the default rate for new projects.', 'freelancer-time-log-pro' ),
+			'<span class="tg-head-emblem tg-tone-' . ( 'calendar' === $tab ? 'teal' : 'blue' ) . '">' . $this->icon( 'calendar' === $tab ? 'calendar' : 'gear', 30 ) . '</span>'
 		);
+
+		// Section pills.
+		$pills = array(
+			'general'  => array( __( 'General', 'freelancer-time-log-pro' ), 'gear' ),
+			'calendar' => array( __( 'Calendar', 'freelancer-time-log-pro' ), 'calendar' ),
+		);
+		echo '<nav class="tg-pills" aria-label="' . esc_attr__( 'Settings sections', 'freelancer-time-log-pro' ) . '">';
+		foreach ( $pills as $slug => $pill ) {
+			printf(
+				'<a class="tg-pill%1$s" href="%2$s"%3$s>%4$s%5$s</a>',
+				$slug === $tab ? ' is-active' : '',
+				esc_url( admin_url( 'admin.php?page=frtlp-tlog-settings' . ( 'general' === $slug ? '' : '&tab=' . $slug ) ) ),
+				$slug === $tab ? ' aria-current="page"' : '',
+				$this->icon( $pill[1], 15 ), // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+				esc_html( $pill[0] )
+			);
+		}
+		echo '</nav>';
+
+		if ( 'calendar' === $tab ) {
+			$this->render_settings_calendar();
+			$this->render_shell_close();
+			echo '</div>';
+			return;
+		}
 
 		// Result notice after applying rates.
 		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only message after a nonce-checked redirect.
@@ -2889,7 +3224,7 @@ class FRTLP_Time_Tracker {
 			<h2 class="tg-section-title"><?php esc_html_e( 'Maintenance', 'freelancer-time-log-pro' ); ?></h2>
 			<p class="tg-muted" style="margin-top:0;"><?php esc_html_e( 'Write the configured project rates onto older entries that still have no rate. Entries that already have a rate are left untouched.', 'freelancer-time-log-pro' ); ?></p>
 			<p class="tg-apply-rates" style="border-top:0;padding-top:0;margin-top:6px;">
-				<a class="tg-btn tg-btn-ghost" href="<?php echo esc_url( wp_nonce_url( admin_url( 'admin-post.php?action=frtlp_tlog_apply_rates' ), 'frtlp_tlog_apply_rates' ) ); ?>">
+				<a class="tg-btn tg-btn-secondary" href="<?php echo esc_url( wp_nonce_url( admin_url( 'admin-post.php?action=frtlp_tlog_apply_rates' ), 'frtlp_tlog_apply_rates' ) ); ?>">
 					<span class="dashicons dashicons-update"></span><?php esc_html_e( 'Apply rates to entries without a rate', 'freelancer-time-log-pro' ); ?>
 				</a>
 			</p>
@@ -2898,6 +3233,735 @@ class FRTLP_Time_Tracker {
 		<?php
 		$this->render_shell_close();
 		echo '</div>';
+	}
+
+	/* =========================================================
+	 * Planning (calendar)
+	 * ======================================================= */
+
+	/**
+	 * Planning item types: label + colour. Kept small on purpose: a
+	 * freelancer's week is notes, appointments, deadlines, blocks of work
+	 * and time off. The colours are the Guard accent recipes.
+	 */
+	private function plan_kinds(): array {
+		$saved = get_option( self::OPTION_PLAN_KINDS, null );
+
+		if ( ! is_array( $saved ) || empty( $saved ) ) {
+			return $this->default_plan_kinds();
+		}
+
+		$out = array();
+		foreach ( $saved as $key => $k ) {
+			if ( ! is_array( $k ) || empty( $k['label'] ) ) {
+				continue;
+			}
+			$color = sanitize_hex_color( (string) ( $k['color'] ?? '' ) );
+
+			$out[ sanitize_key( (string) $key ) ] = array(
+				'label' => (string) $k['label'],
+				'color' => $color ? $color : '#64748b',
+			);
+		}
+
+		return $out ? $out : $this->default_plan_kinds();
+	}
+
+	/**
+	 * The types a fresh install starts with.
+	 */
+	private function default_plan_kinds(): array {
+		return array(
+			'note'        => array(
+				'label' => __( 'Note', 'freelancer-time-log-pro' ),
+				'color' => '#2563eb',
+			),
+			'appointment' => array(
+				'label' => __( 'Appointment', 'freelancer-time-log-pro' ),
+				'color' => '#4f46e5',
+			),
+			'deadline'    => array(
+				'label' => __( 'Deadline', 'freelancer-time-log-pro' ),
+				'color' => '#e11d48',
+			),
+			'work'        => array(
+				'label' => __( 'Work', 'freelancer-time-log-pro' ),
+				'color' => '#b45309',
+			),
+			'off'         => array(
+				'label' => __( 'Time off', 'freelancer-time-log-pro' ),
+				'color' => '#0d9488',
+			),
+		);
+	}
+
+	/**
+	 * Sanitize the calendar types posted from Settings > Calendar.
+	 *
+	 * Existing types keep their key, so renaming or recolouring a type
+	 * never detaches the items that use it. A removed type's items move
+	 * to the first remaining type instead of becoming orphans.
+	 *
+	 * @param mixed $value Raw value.
+	 */
+	public function sanitize_plan_kinds( $value ): array {
+		$old  = $this->plan_kinds();
+		$rows = is_array( $value ) ? $value : array();
+
+		/*
+		 * WordPress runs this callback twice when the option is first
+		 * created; the second time it receives our own output, keyed by
+		 * type. Recognise that shape and just re-validate it.
+		 */
+		$is_stored = ! empty( $rows )
+			&& ! array_filter( array_keys( $rows ), 'is_int' )
+			&& ! array_filter( $rows, static function ( $r ) {
+				return is_array( $r ) && isset( $r['key'] );
+			} );
+
+		if ( $is_stored ) {
+			$out = array();
+			foreach ( $rows as $key => $k ) {
+				if ( is_array( $k ) && ! empty( $k['label'] ) ) {
+					$c                           = sanitize_hex_color( (string) ( $k['color'] ?? '' ) );
+					$out[ sanitize_key( $key ) ] = array(
+						'label' => mb_substr( sanitize_text_field( (string) $k['label'] ), 0, 40 ),
+						'color' => $c ? $c : '#64748b',
+					);
+				}
+			}
+			return $out ? $out : $old;
+		}
+
+		// Keys of existing types that are still posted: new types may not take them.
+		$posted = array();
+		foreach ( $rows as $row ) {
+			if ( is_array( $row ) && ! empty( $row['key'] ) && isset( $old[ sanitize_key( (string) $row['key'] ) ] ) ) {
+				$posted[] = sanitize_key( (string) $row['key'] );
+			}
+		}
+
+		$out = array();
+		foreach ( $rows as $row ) {
+			if ( ! is_array( $row ) ) {
+				continue;
+			}
+
+			$label = isset( $row['label'] ) ? trim( sanitize_text_field( (string) $row['label'] ) ) : '';
+			if ( '' === $label ) {
+				continue;
+			}
+			$label = mb_substr( $label, 0, 40 );
+
+			$color = sanitize_hex_color( isset( $row['color'] ) ? (string) $row['color'] : '' );
+			$color = $color ? $color : '#64748b';
+
+			$key = isset( $row['key'] ) ? sanitize_key( (string) $row['key'] ) : '';
+			if ( '' === $key || ! isset( $old[ $key ] ) || isset( $out[ $key ] ) ) {
+				$base = substr( sanitize_key( sanitize_title( $label ) ), 0, 16 );
+				$base = '' !== $base ? $base : 'type';
+				$key  = $base;
+				$i    = 2;
+				while ( isset( $out[ $key ] ) || in_array( $key, $posted, true ) ) {
+					$key = $base . '-' . $i++;
+				}
+			}
+
+			$out[ $key ] = array(
+				'label' => $label,
+				'color' => $color,
+			);
+
+			if ( count( $out ) >= 12 ) {
+				break;
+			}
+		}
+
+		if ( empty( $out ) ) {
+			add_settings_error( self::OPTION_PLAN_KINDS, 'frtlp_kinds_empty', __( 'Keep at least one calendar type. Nothing was changed.', 'freelancer-time-log-pro' ) );
+			return $old;
+		}
+
+		// Items of removed types move to the first remaining type.
+		$removed = array_values( array_diff( array_keys( $old ), array_keys( $out ) ) );
+		if ( $removed ) {
+			global $wpdb;
+
+			$table   = $this->plan_table();
+			$target  = (string) array_key_first( $out );
+			$holders = implode( ',', array_fill( 0, count( $removed ), '%s' ) );
+
+			// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare,WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
+			$wpdb->query( $wpdb->prepare( "UPDATE {$table} SET kind = %s WHERE kind IN ({$holders})", array_merge( array( $target ), $removed ) ) );
+		}
+
+		return $out;
+	}
+
+	/**
+	 * How many planning items (all users) use each type.
+	 */
+	private function plan_kind_usage(): array {
+		global $wpdb;
+
+		$table = $this->plan_table();
+
+		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
+		$rows = $wpdb->get_results( "SELECT kind, COUNT(*) AS n FROM {$table} GROUP BY kind", ARRAY_A );
+
+		$out = array();
+		foreach ( (array) $rows as $r ) {
+			$out[ (string) $r['kind'] ] = (int) $r['n'];
+		}
+
+		return $out;
+	}
+
+	/**
+	 * A strict Y-m-d date, or '' when invalid.
+	 *
+	 * @param string $value Raw value.
+	 */
+	private function plan_date( string $value ): string {
+		$value = trim( $value );
+		if ( ! preg_match( '/^(\d{4})-(\d{2})-(\d{2})$/', $value, $m ) ) {
+			return '';
+		}
+
+		return checkdate( (int) $m[2], (int) $m[3], (int) $m[1] ) ? $value : '';
+	}
+
+	/**
+	 * A strict H:i time, or '' when empty/invalid. Time is optional.
+	 *
+	 * @param string $value Raw value.
+	 */
+	private function plan_time( string $value ): string {
+		$value = trim( $value );
+		if ( ! preg_match( '/^([01]\d|2[0-3]):([0-5]\d)$/', $value ) ) {
+			return '';
+		}
+
+		return $value;
+	}
+
+	/**
+	 * Today, as a local calendar date in the site's timezone.
+	 */
+	private function plan_today(): string {
+		return (string) current_time( 'Y-m-d' );
+	}
+
+	/**
+	 * One DB row as the shape the calendar script expects.
+	 *
+	 * @param array $r Row.
+	 */
+	private function plan_out( array $r ): array {
+		$kinds = $this->plan_kinds();
+		$kind  = isset( $kinds[ $r['kind'] ] ) ? (string) $r['kind'] : (string) array_key_first( $kinds );
+
+		return array(
+			'id'        => (int) $r['id'],
+			'title'     => (string) $r['title'],
+			'notes'     => (string) ( $r['notes'] ?? '' ),
+			'kind'      => $kind,
+			'start'     => (string) $r['start_date'],
+			'end'       => (string) $r['end_date'],
+			'startTime' => (string) ( $r['start_time'] ?? '' ),
+			'endTime'   => (string) ( $r['end_time'] ?? '' ),
+		);
+	}
+
+	/**
+	 * Items of one user that overlap [from, to] (inclusive local dates).
+	 *
+	 * @param int    $user_id User ID.
+	 * @param string $from    Y-m-d.
+	 * @param string $to      Y-m-d.
+	 */
+	private function plan_items( int $user_id, string $from, string $to ): array {
+		global $wpdb;
+
+		$table = $this->plan_table();
+
+		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
+		$rows = $wpdb->get_results(
+			$wpdb->prepare(
+				"SELECT * FROM {$table}
+				 WHERE user_id = %d AND start_date <= %s AND end_date >= %s
+				 ORDER BY start_date ASC, start_time ASC, id ASC
+				 LIMIT 1000",
+				$user_id,
+				$to,
+				$from
+			),
+			ARRAY_A
+		);
+
+		return array_map( array( $this, 'plan_out' ), (array) $rows );
+	}
+
+	/**
+	 * What is coming up: everything still running today or starting in
+	 * the next 30 days, soonest first.
+	 *
+	 * @param int $user_id User ID.
+	 */
+	private function plan_upcoming( int $user_id ): array {
+		$today = $this->plan_today();
+		$until = gmdate( 'Y-m-d', strtotime( $today . ' +30 days' ) );
+
+		return array_slice( $this->plan_items( $user_id, $today, $until ), 0, 25 );
+	}
+
+	/**
+	 * The 6-week window (42 days) a month view shows, starting on the
+	 * site's first day of the week.
+	 *
+	 * @param string $month Y-m.
+	 */
+	private function plan_window( string $month ): array {
+		$first = strtotime( $month . '-01 00:00:00 UTC' );
+		$sow   = (int) get_option( 'start_of_week', 1 );
+		$dow   = (int) gmdate( 'w', $first );
+		$back  = ( $dow - $sow + 7 ) % 7;
+		$start = $first - $back * DAY_IN_SECONDS;
+
+		return array( gmdate( 'Y-m-d', $start ), gmdate( 'Y-m-d', $start + 41 * DAY_IN_SECONDS ) );
+	}
+
+	/**
+	 * Load items for a date window (month navigation).
+	 */
+	public function ajax_plan_list() {
+		$this->ajax_check();
+
+		// phpcs:disable WordPress.Security.NonceVerification.Missing -- verified in ajax_check().
+		$from = $this->plan_date( isset( $_POST['from'] ) ? sanitize_text_field( wp_unslash( $_POST['from'] ) ) : '' );
+		$to   = $this->plan_date( isset( $_POST['to'] ) ? sanitize_text_field( wp_unslash( $_POST['to'] ) ) : '' );
+		// phpcs:enable WordPress.Security.NonceVerification.Missing
+
+		if ( '' === $from || '' === $to || $to < $from ) {
+			wp_send_json_error( array( 'message' => __( 'Invalid date range.', 'freelancer-time-log-pro' ) ), 400 );
+		}
+
+		// A month view never needs more than ~6 weeks; cap abuse.
+		if ( ( strtotime( $to ) - strtotime( $from ) ) > 120 * DAY_IN_SECONDS ) {
+			wp_send_json_error( array( 'message' => __( 'Invalid date range.', 'freelancer-time-log-pro' ) ), 400 );
+		}
+
+		$user_id = get_current_user_id();
+
+		wp_send_json_success(
+			array(
+				'items'    => $this->plan_items( $user_id, $from, $to ),
+				'upcoming' => $this->plan_upcoming( $user_id ),
+			)
+		);
+	}
+
+	/**
+	 * Create or update one planning item.
+	 */
+	public function ajax_plan_save() {
+		$this->ajax_check();
+
+		global $wpdb;
+
+		// phpcs:disable WordPress.Security.NonceVerification.Missing -- verified in ajax_check().
+		$id    = isset( $_POST['id'] ) ? absint( wp_unslash( $_POST['id'] ) ) : 0;
+		$title = isset( $_POST['title'] ) ? sanitize_text_field( wp_unslash( $_POST['title'] ) ) : '';
+		$notes = isset( $_POST['notes'] ) ? sanitize_textarea_field( wp_unslash( $_POST['notes'] ) ) : '';
+		$kind  = isset( $_POST['kind'] ) ? sanitize_key( wp_unslash( $_POST['kind'] ) ) : 'note';
+		$start = $this->plan_date( isset( $_POST['start'] ) ? sanitize_text_field( wp_unslash( $_POST['start'] ) ) : '' );
+		$end   = $this->plan_date( isset( $_POST['end'] ) ? sanitize_text_field( wp_unslash( $_POST['end'] ) ) : '' );
+		$t1    = $this->plan_time( isset( $_POST['start_time'] ) ? sanitize_text_field( wp_unslash( $_POST['start_time'] ) ) : '' );
+		$t2    = $this->plan_time( isset( $_POST['end_time'] ) ? sanitize_text_field( wp_unslash( $_POST['end_time'] ) ) : '' );
+		// phpcs:enable WordPress.Security.NonceVerification.Missing
+
+		$title = trim( $title );
+		if ( '' === $title ) {
+			wp_send_json_error( array( 'message' => __( 'Please enter a title.', 'freelancer-time-log-pro' ) ), 400 );
+		}
+		$title = mb_substr( $title, 0, 190 );
+
+		$kinds = $this->plan_kinds();
+		if ( ! isset( $kinds[ $kind ] ) ) {
+			$kind = (string) array_key_first( $kinds );
+		}
+
+		if ( '' === $start ) {
+			wp_send_json_error( array( 'message' => __( 'Please choose a valid start date.', 'freelancer-time-log-pro' ) ), 400 );
+		}
+		if ( '' === $end ) {
+			$end = $start;
+		}
+		if ( $end < $start ) {
+			wp_send_json_error( array( 'message' => __( 'The end date is before the start date.', 'freelancer-time-log-pro' ) ), 400 );
+		}
+
+		// An end time without a start time means nothing; on a single day
+		// the end time may not come before the start time.
+		if ( '' === $t1 ) {
+			$t2 = '';
+		}
+		if ( '' !== $t2 && $start === $end && $t2 < $t1 ) {
+			wp_send_json_error( array( 'message' => __( 'The end time is before the start time.', 'freelancer-time-log-pro' ) ), 400 );
+		}
+
+		$table   = $this->plan_table();
+		$user_id = get_current_user_id();
+		$now     = time();
+
+		$data = array(
+			'title'          => $title,
+			'notes'          => $notes,
+			'kind'           => $kind,
+			'start_date'     => $start,
+			'end_date'       => $end,
+			'start_time'     => $t1,
+			'end_time'       => $t2,
+			'updated_at_gmt' => $now,
+		);
+
+		if ( $id > 0 ) {
+			// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
+			$owner = $wpdb->get_var( $wpdb->prepare( "SELECT user_id FROM {$table} WHERE id = %d", $id ) );
+
+			if ( null === $owner ) {
+				wp_send_json_error( array( 'message' => __( 'Item not found.', 'freelancer-time-log-pro' ) ), 404 );
+			}
+
+			// The calendar is personal: only its owner may change an item.
+			if ( (int) $owner !== $user_id ) {
+				wp_send_json_error( array( 'message' => __( 'Not allowed', 'freelancer-time-log-pro' ) ), 403 );
+			}
+
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
+			$wpdb->update( $table, $data, array( 'id' => $id ), array( '%s', '%s', '%s', '%s', '%s', '%s', '%s', '%d' ), array( '%d' ) );
+		} else {
+			$data['user_id']        = $user_id;
+			$data['created_at_gmt'] = $now;
+
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery
+			$ok = $wpdb->insert( $table, $data, array( '%s', '%s', '%s', '%s', '%s', '%s', '%s', '%d', '%d', '%d' ) );
+			if ( ! $ok ) {
+				wp_send_json_error( array( 'message' => __( 'The item could not be saved.', 'freelancer-time-log-pro' ) ), 500 );
+			}
+			$id = (int) $wpdb->insert_id;
+		}
+
+		wp_send_json_success( array( 'id' => $id ) );
+	}
+
+	/**
+	 * Delete one planning item (owner only).
+	 */
+	public function ajax_plan_delete() {
+		$this->ajax_check();
+
+		global $wpdb;
+
+		// phpcs:ignore WordPress.Security.NonceVerification.Missing -- verified in ajax_check().
+		$id = isset( $_POST['id'] ) ? absint( wp_unslash( $_POST['id'] ) ) : 0;
+		if ( $id <= 0 ) {
+			wp_send_json_error( array( 'message' => __( 'Item not found.', 'freelancer-time-log-pro' ) ), 400 );
+		}
+
+		$table = $this->plan_table();
+
+		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
+		$owner = $wpdb->get_var( $wpdb->prepare( "SELECT user_id FROM {$table} WHERE id = %d", $id ) );
+
+		if ( null === $owner ) {
+			wp_send_json_error( array( 'message' => __( 'Item not found.', 'freelancer-time-log-pro' ) ), 404 );
+		}
+
+		if ( (int) $owner !== get_current_user_id() ) {
+			wp_send_json_error( array( 'message' => __( 'Not allowed', 'freelancer-time-log-pro' ) ), 403 );
+		}
+
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
+		$wpdb->delete( $table, array( 'id' => $id ), array( '%d' ) );
+
+		wp_send_json_success();
+	}
+
+	/**
+	 * Planning screen: a month calendar plus an agenda panel.
+	 *
+	 * The grid is drawn by admin.js from the JSON below, so moving between
+	 * months, saving and deleting never reload the page.
+	 */
+	public function planning_page() {
+		if ( ! $this->can_use() ) {
+			wp_die( esc_html__( 'Not allowed.', 'freelancer-time-log-pro' ) );
+		}
+
+		$user_id = get_current_user_id();
+		$today   = $this->plan_today();
+
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only view parameter.
+		$month = isset( $_GET['month'] ) ? sanitize_text_field( wp_unslash( $_GET['month'] ) ) : '';
+		if ( ! preg_match( '/^\d{4}-(0[1-9]|1[0-2])$/', $month ) ) {
+			$month = substr( $today, 0, 7 );
+		}
+
+		list( $from, $to ) = $this->plan_window( $month );
+
+		$kinds = array();
+		foreach ( $this->plan_kinds() as $key => $k ) {
+			$kinds[] = array(
+				'key'   => $key,
+				'label' => $k['label'],
+				'color' => $k['color'],
+			);
+		}
+
+		$boot = array(
+			'month'       => $month,
+			'today'       => $today,
+			'from'        => $from,
+			'to'          => $to,
+			'startOfWeek' => (int) get_option( 'start_of_week', 1 ),
+			'locale'      => str_replace( '_', '-', get_user_locale() ),
+			'kinds'       => $kinds,
+			'items'       => $this->plan_items( $user_id, $from, $to ),
+			'upcoming'    => $this->plan_upcoming( $user_id ),
+			'baseUrl'     => admin_url( 'admin.php?page=frtlp-tlog-planning' ),
+			'i18n'        => array(
+				'today'        => __( 'Today', 'freelancer-time-log-pro' ),
+				'tomorrow'     => __( 'Tomorrow', 'freelancer-time-log-pro' ),
+				'upcoming'     => __( 'Upcoming', 'freelancer-time-log-pro' ),
+				'upcoming_sub' => __( 'The next 30 days', 'freelancer-time-log-pro' ),
+				'nothing'      => __( 'Nothing planned. Click a day in the calendar to add something.', 'freelancer-time-log-pro' ),
+				'day_empty'    => __( 'Nothing planned on this day.', 'freelancer-time-log-pro' ),
+				'add_here'     => __( 'Add to this day', 'freelancer-time-log-pro' ),
+				'back'         => __( 'Back to upcoming', 'freelancer-time-log-pro' ),
+				'all_day'      => __( 'All day', 'freelancer-time-log-pro' ),
+				/* translators: %d: number of hidden items in a calendar day */
+				'more'         => __( '+%d more', 'freelancer-time-log-pro' ),
+				/* translators: %d: number of days */
+				'days'         => __( '%d days', 'freelancer-time-log-pro' ),
+				'new_item'     => __( 'New planning item', 'freelancer-time-log-pro' ),
+				'edit_item'    => __( 'Edit planning item', 'freelancer-time-log-pro' ),
+				'need_title'   => __( 'Please enter a title.', 'freelancer-time-log-pro' ),
+				'bad_range'    => __( 'The end date is before the start date.', 'freelancer-time-log-pro' ),
+				'confirm_del'  => __( 'Delete this planning item?', 'freelancer-time-log-pro' ),
+				'drag_hint'    => __( 'Tip: drag across several days to plan a period, such as a holiday.', 'freelancer-time-log-pro' ),
+			),
+		);
+
+		$new_btn = '<button type="button" class="tg-btn tg-btn-primary" id="tg-plan-new">' . $this->icon( 'plus', 16 ) . esc_html__( 'New item', 'freelancer-time-log-pro' ) . '</button>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+
+		echo '<div class="wrap tg-wrap">';
+
+		$this->render_shell_open( 'planning' );
+		$this->render_status_strip();
+
+		$this->page_header(
+			'',
+			__( 'Planning', 'freelancer-time-log-pro' ),
+			__( 'Notes, appointments, deadlines and time off at a glance. Click a day to add, drag across days for a period.', 'freelancer-time-log-pro' ),
+			$new_btn
+		);
+		?>
+
+		<div class="tg-plan" id="tg-plan">
+			<div class="tg-plan-main tg-card">
+				<div class="tg-plan-toolbar">
+					<div class="tg-plan-nav">
+						<button type="button" class="tg-plan-arrow" id="tg-plan-prev" aria-label="<?php esc_attr_e( 'Previous month', 'freelancer-time-log-pro' ); ?>"><?php echo $this->icon( 'left', 18 ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?></button>
+						<h2 class="tg-plan-month" id="tg-plan-month" aria-live="polite"></h2>
+						<button type="button" class="tg-plan-arrow" id="tg-plan-next" aria-label="<?php esc_attr_e( 'Next month', 'freelancer-time-log-pro' ); ?>"><?php echo $this->icon( 'right', 18 ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?></button>
+						<button type="button" class="tg-btn tg-btn-secondary tg-btn-sm" id="tg-plan-today"><?php esc_html_e( 'Today', 'freelancer-time-log-pro' ); ?></button>
+						<button type="button" class="tg-btn tg-btn-secondary tg-btn-sm tg-plan-toggle" id="tg-plan-toggle" aria-pressed="true" aria-controls="tg-plan-side"><?php echo $this->icon( 'calendar', 15 ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?><?php esc_html_e( 'Agenda', 'freelancer-time-log-pro' ); ?></button>
+					</div>
+					<div class="tg-plan-legend" id="tg-plan-legend" role="group" aria-label="<?php esc_attr_e( 'Show types', 'freelancer-time-log-pro' ); ?>"></div>
+				</div>
+
+				<div class="tg-plan-head" id="tg-plan-head" aria-hidden="true"></div>
+				<div class="tg-plan-grid" id="tg-plan-grid"></div>
+				<p class="tg-plan-hint"><?php esc_html_e( 'Tip: drag across several days to plan a period, such as a holiday.', 'freelancer-time-log-pro' ); ?></p>
+			</div>
+
+			<aside class="tg-plan-side" id="tg-plan-side" aria-labelledby="tg-plan-side-title">
+				<div class="tg-plan-side-bar" id="tg-plan-side-bar" title="<?php esc_attr_e( 'Drag to move', 'freelancer-time-log-pro' ); ?>">
+					<span class="tg-plan-side-grip" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></span>
+					<span class="tg-plan-side-icon" aria-hidden="true"><?php echo $this->icon( 'calendar', 17 ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?></span>
+					<span class="tg-plan-side-titles">
+						<strong id="tg-plan-side-title"></strong>
+						<span id="tg-plan-side-sub"></span>
+					</span>
+					<button type="button" class="tg-plan-side-btn" id="tg-plan-side-min" aria-expanded="true" aria-label="<?php esc_attr_e( 'Collapse', 'freelancer-time-log-pro' ); ?>" title="<?php esc_attr_e( 'Collapse', 'freelancer-time-log-pro' ); ?>"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
+					<button type="button" class="tg-plan-side-btn" id="tg-plan-side-close" aria-label="<?php esc_attr_e( 'Hide agenda', 'freelancer-time-log-pro' ); ?>" title="<?php esc_attr_e( 'Hide agenda', 'freelancer-time-log-pro' ); ?>"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button>
+				</div>
+				<div class="tg-plan-side-body" id="tg-plan-side-body" aria-live="polite"></div>
+			</aside>
+		</div>
+
+		<script type="application/json" id="tg-plan-data"><?php echo wp_json_encode( $boot, JSON_HEX_TAG | JSON_HEX_AMP | JSON_UNESCAPED_UNICODE ); ?></script>
+
+		<?php
+		$this->render_shell_close();
+		$this->render_plan_modal();
+		echo '</div>';
+	}
+
+	/**
+	 * Add / edit modal for planning items.
+	 */
+	private function render_plan_modal(): void {
+		?>
+		<div id="tg-plan-backdrop" class="awd-ttt-hidden"></div>
+		<div id="tg-plan-modal" class="awd-ttt-hidden" role="dialog" aria-modal="true" aria-labelledby="tg-plan-title">
+			<div class="awd-ttt-modal-inner tg-plan-modal-inner">
+				<div class="awd-ttt-modal-header">
+					<h2 id="tg-plan-title"><?php esc_html_e( 'New planning item', 'freelancer-time-log-pro' ); ?></h2>
+					<button type="button" class="awd-ttt-x" id="tg-plan-close" aria-label="<?php esc_attr_e( 'Close', 'freelancer-time-log-pro' ); ?>">&times;</button>
+				</div>
+
+				<form class="awd-ttt-modal-body" id="tg-plan-form" novalidate>
+					<input type="hidden" id="tg-plan-id" value="0" />
+
+					<label class="awd-ttt-label" for="tg-plan-name"><?php esc_html_e( 'Title', 'freelancer-time-log-pro' ); ?></label>
+					<input type="text" id="tg-plan-name" class="awd-ttt-field" maxlength="190" autocomplete="off" placeholder="<?php esc_attr_e( 'e.g. Call with client, Holiday in Portugal', 'freelancer-time-log-pro' ); ?>" />
+
+					<span class="awd-ttt-label"><?php esc_html_e( 'Type', 'freelancer-time-log-pro' ); ?></span>
+					<div class="tg-plan-kinds" role="radiogroup" aria-label="<?php esc_attr_e( 'Type', 'freelancer-time-log-pro' ); ?>">
+						<?php
+						$first_kind = '';
+						foreach ( $this->plan_kinds() as $key => $k ) :
+							$first_kind = '' === $first_kind ? $key : $first_kind;
+							?>
+							<label class="tg-plan-kind" style="--kc:<?php echo esc_attr( $k['color'] ); ?>">
+								<input type="radio" name="tg-plan-kind" value="<?php echo esc_attr( $key ); ?>" <?php checked( $first_kind, $key ); ?> />
+								<span><i></i><?php echo esc_html( $k['label'] ); ?></span>
+							</label>
+						<?php endforeach; ?>
+					</div>
+
+					<div class="tg-grid-2">
+						<div>
+							<label class="awd-ttt-label" for="tg-plan-start"><?php esc_html_e( 'Start date', 'freelancer-time-log-pro' ); ?></label>
+							<input type="date" id="tg-plan-start" class="awd-ttt-field" />
+						</div>
+						<div>
+							<label class="awd-ttt-label" for="tg-plan-end"><?php esc_html_e( 'End date', 'freelancer-time-log-pro' ); ?></label>
+							<input type="date" id="tg-plan-end" class="awd-ttt-field" />
+						</div>
+					</div>
+
+					<label class="tg-check tg-plan-allday">
+						<input type="checkbox" id="tg-plan-allday" checked />
+						<span><?php esc_html_e( 'All day (no time)', 'freelancer-time-log-pro' ); ?></span>
+					</label>
+
+					<div class="tg-grid-2 tg-plan-times awd-ttt-hidden" id="tg-plan-times">
+						<div>
+							<label class="awd-ttt-label" for="tg-plan-t1"><?php esc_html_e( 'Start time', 'freelancer-time-log-pro' ); ?></label>
+							<input type="time" id="tg-plan-t1" class="awd-ttt-field" step="300" />
+						</div>
+						<div>
+							<label class="awd-ttt-label" for="tg-plan-t2"><?php esc_html_e( 'End time (optional)', 'freelancer-time-log-pro' ); ?></label>
+							<input type="time" id="tg-plan-t2" class="awd-ttt-field" step="300" />
+						</div>
+					</div>
+
+					<label class="awd-ttt-label" for="tg-plan-notes"><?php esc_html_e( 'Notes', 'freelancer-time-log-pro' ); ?></label>
+					<textarea id="tg-plan-notes" class="awd-ttt-field" rows="3" placeholder="<?php esc_attr_e( 'Anything to remember?', 'freelancer-time-log-pro' ); ?>"></textarea>
+
+					<p class="tg-plan-error awd-ttt-hidden" id="tg-plan-error" role="alert"></p>
+					<button type="submit" class="awd-ttt-hidden" tabindex="-1" aria-hidden="true"></button>
+				</form>
+
+				<div class="awd-ttt-modal-footer tg-plan-footer">
+					<button type="button" class="tg-btn tg-btn-danger awd-ttt-hidden" id="tg-plan-delete"><span class="dashicons dashicons-trash"></span><?php esc_html_e( 'Delete', 'freelancer-time-log-pro' ); ?></button>
+					<span class="tg-plan-footer-gap"></span>
+					<button type="button" class="tg-btn tg-btn-secondary" id="tg-plan-cancel"><?php esc_html_e( 'Cancel', 'freelancer-time-log-pro' ); ?></button>
+					<button type="button" class="tg-btn tg-btn-primary" id="tg-plan-save"><?php esc_html_e( 'Save', 'freelancer-time-log-pro' ); ?></button>
+				</div>
+			</div>
+		</div>
+		<?php
+	}
+
+	/**
+	 * Settings > Calendar: manage the planning types.
+	 */
+	private function render_settings_calendar(): void {
+		$kinds = $this->plan_kinds();
+		$usage = $this->plan_kind_usage();
+		$name  = self::OPTION_PLAN_KINDS;
+
+		// Presets offered for new rows, in the Guard accent family.
+		$presets = array( '#2563eb', '#4f46e5', '#9333ea', '#e11d48', '#dc2626', '#b45309', '#d97706', '#16a34a', '#0d9488', '#0891b2', '#475569', '#0f172a' );
+		?>
+		<form method="post" action="options.php" id="tg-kinds-form">
+			<?php settings_fields( 'frtlp_tlog_plan_group' ); ?>
+
+			<div class="tg-card tg-card-pad">
+				<h2 class="tg-section-title"><?php esc_html_e( 'Calendar types', 'freelancer-time-log-pro' ); ?></h2>
+				<p class="tg-muted tg-kinds-intro"><?php esc_html_e( 'Rename a type or change its colour at any time: items keep their type. When you remove a type, its items move to the first type in the list.', 'freelancer-time-log-pro' ); ?></p>
+
+				<div class="tg-kinds" id="tg-kinds" data-presets="<?php echo esc_attr( implode( ',', $presets ) ); ?>" data-name="<?php echo esc_attr( $name ); ?>">
+					<?php
+					$i = 0;
+					foreach ( $kinds as $key => $k ) :
+						$n = isset( $usage[ $key ] ) ? (int) $usage[ $key ] : 0;
+						?>
+						<div class="tg-kind-row" data-usage="<?php echo esc_attr( (string) $n ); ?>">
+							<input type="hidden" name="<?php echo esc_attr( $name . '[' . $i . '][key]' ); ?>" value="<?php echo esc_attr( $key ); ?>" />
+							<label class="tg-kind-swatch" style="--kc:<?php echo esc_attr( $k['color'] ); ?>">
+								<input type="color" name="<?php echo esc_attr( $name . '[' . $i . '][color]' ); ?>" value="<?php echo esc_attr( $k['color'] ); ?>" aria-label="<?php esc_attr_e( 'Colour', 'freelancer-time-log-pro' ); ?>" />
+							</label>
+							<input type="text" class="tg-input tg-kind-label" maxlength="40" required name="<?php echo esc_attr( $name . '[' . $i . '][label]' ); ?>" value="<?php echo esc_attr( $k['label'] ); ?>" aria-label="<?php esc_attr_e( 'Name', 'freelancer-time-log-pro' ); ?>" />
+							<span class="tg-kind-preview" style="--kc:<?php echo esc_attr( $k['color'] ); ?>"><i></i><span><?php echo esc_html( $k['label'] ); ?></span></span>
+							<span class="tg-kind-usage">
+								<?php
+								/* translators: %d: number of planning items using this type */
+								echo esc_html( sprintf( _n( '%d item', '%d items', $n, 'freelancer-time-log-pro' ), $n ) );
+								?>
+							</span>
+							<button type="button" class="tg-kind-remove" aria-label="<?php esc_attr_e( 'Remove type', 'freelancer-time-log-pro' ); ?>" title="<?php esc_attr_e( 'Remove type', 'freelancer-time-log-pro' ); ?>"><span class="dashicons dashicons-trash"></span></button>
+						</div>
+						<?php
+						++$i;
+					endforeach;
+					?>
+				</div>
+
+				<div class="tg-kinds-add">
+					<button type="button" class="tg-btn tg-btn-secondary" id="tg-kind-add"><?php echo $this->icon( 'plus', 16 ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?><?php esc_html_e( 'Add type', 'freelancer-time-log-pro' ); ?></button>
+					<div class="tg-kind-presets" role="group" aria-label="<?php esc_attr_e( 'Quick colours for the last row', 'freelancer-time-log-pro' ); ?>">
+						<span class="tg-muted"><?php esc_html_e( 'Quick colours:', 'freelancer-time-log-pro' ); ?></span>
+						<?php foreach ( $presets as $c ) : ?>
+							<button type="button" class="tg-kind-preset" style="--kc:<?php echo esc_attr( $c ); ?>" data-color="<?php echo esc_attr( $c ); ?>" aria-label="<?php echo esc_attr( $c ); ?>"></button>
+						<?php endforeach; ?>
+					</div>
+				</div>
+
+				<template id="tg-kind-template">
+					<div class="tg-kind-row is-new" data-usage="0">
+						<input type="hidden" data-field="key" value="" />
+						<label class="tg-kind-swatch"><input type="color" data-field="color" value="#2563eb" aria-label="<?php esc_attr_e( 'Colour', 'freelancer-time-log-pro' ); ?>" /></label>
+						<input type="text" class="tg-input tg-kind-label" maxlength="40" required data-field="label" value="" placeholder="<?php esc_attr_e( 'e.g. Workshop', 'freelancer-time-log-pro' ); ?>" aria-label="<?php esc_attr_e( 'Name', 'freelancer-time-log-pro' ); ?>" />
+						<span class="tg-kind-preview"><i></i><span></span></span>
+						<span class="tg-kind-usage tg-kind-new"><?php esc_html_e( 'New', 'freelancer-time-log-pro' ); ?></span>
+						<button type="button" class="tg-kind-remove" aria-label="<?php esc_attr_e( 'Remove type', 'freelancer-time-log-pro' ); ?>" title="<?php esc_attr_e( 'Remove type', 'freelancer-time-log-pro' ); ?>"><span class="dashicons dashicons-trash"></span></button>
+					</div>
+				</template>
+
+				<p class="tg-kinds-limit tg-muted"><?php esc_html_e( 'Up to 12 types. The first type is the default for new items.', 'freelancer-time-log-pro' ); ?></p>
+			</div>
+
+			<p class="tg-savebar">
+				<button type="submit" class="tg-btn tg-btn-primary tg-btn-lg"><?php esc_html_e( 'Save changes', 'freelancer-time-log-pro' ); ?></button>
+				<span class="tg-muted tg-savehint" id="tg-kinds-hint"></span>
+			</p>
+		</form>
+		<?php
 	}
 
 	/**
@@ -2923,6 +3987,7 @@ class FRTLP_Time_Tracker {
 		echo '<div class="wrap tg-wrap">';
 
 		$this->render_shell_open( 'export' );
+		$this->render_status_strip();
 
 		$this->page_header(
 			'',
