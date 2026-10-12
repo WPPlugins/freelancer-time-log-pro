@@ -4,7 +4,7 @@ Tags: time tracking, time tracker, freelancers, calendar, invoicing
 Requires at least: 6.0
 Tested up to: 7.0
 Requires PHP: 7.4
-Stable tag: 1.2.1
+Stable tag: 1.2.2
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -82,6 +82,9 @@ No. The database, option names and text domain are unchanged. Existing entries g
 
 == Changelog ==
 
+= 1.2.2 =
+* Fixed: since 1.2.1 the admin-bar timer stopped counting and the floating timer no longer appeared on most admin screens. A function of the new agenda panel shared its name with the floating timer's and replaced it; the two are now fully separate.
+
 = 1.2.1 =
 * New: the agenda panel on Planning is now a floating window. Drag it anywhere by its bar, collapse it, or hide it with the "Agenda" button; its position is remembered. Double-click the bar to put it back in the corner. The calendar now uses the full width.
 * New: Settings has section pills (General and Calendar). Under Calendar you can add, rename, recolour and remove planning types, with a colour picker and quick colours. Items of a removed type move to the first type in the list.
@@ -149,6 +152,9 @@ No. The database, option names and text domain are unchanged. Existing entries g
 * Initial public release.
 
 == Upgrade Notice ==
+
+= 1.2.2 =
+Important fix: restores the running admin-bar timer and the floating timer, which stopped working in 1.2.1. Please update.
 
 = 1.2.1 =
 Floating, movable agenda panel and your own calendar types with colours (Settings > Calendar). No database changes.

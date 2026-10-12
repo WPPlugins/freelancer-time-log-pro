@@ -1424,82 +1424,82 @@
 	 * it is simply a block under the calendar.
 	 */
 
-	var LS_PLAN_FLOAT = "frtlp_tlog_plan_float_v1";
-	var floatState = { x: null, y: null, min: false, hidden: false };
+	var LS_PLAN_AGENDA = "frtlp_tlog_plan_float_v1";
+	var agendaState = { x: null, y: null, min: false, hidden: false };
 
-	function isFloating() {
+	function agendaFloats() {
 		return !window.matchMedia || window.matchMedia("(min-width: 783px)").matches;
 	}
 
-	function saveFloat() {
-		try { localStorage.setItem(LS_PLAN_FLOAT, JSON.stringify(floatState)); } catch (e) {}
+	function saveAgenda() {
+		try { localStorage.setItem(LS_PLAN_AGENDA, JSON.stringify(agendaState)); } catch (e) {}
 	}
 
-	function clampFloat() {
+	function clampAgenda() {
 		var box = document.getElementById("tg-plan-side");
-		if (!box || !isFloating() || floatState.x === null) {
+		if (!box || !agendaFloats() || agendaState.x === null) {
 			if (box) { box.style.left = ""; box.style.top = ""; }
 			return;
 		}
 		var w = box.offsetWidth, h = box.offsetHeight;
 		var maxX = Math.max(8, window.innerWidth - w - 8);
 		var maxY = Math.max(40, window.innerHeight - Math.min(h, 120) - 8);
-		floatState.x = Math.min(maxX, Math.max(8, floatState.x));
-		floatState.y = Math.min(maxY, Math.max(40, floatState.y));
-		box.style.left = floatState.x + "px";
-		box.style.top = floatState.y + "px";
+		agendaState.x = Math.min(maxX, Math.max(8, agendaState.x));
+		agendaState.y = Math.min(maxY, Math.max(40, agendaState.y));
+		box.style.left = agendaState.x + "px";
+		box.style.top = agendaState.y + "px";
 		box.style.right = "auto";
 		box.style.bottom = "auto";
 	}
 
-	function applyFloat() {
+	function applyAgenda() {
 		var box = document.getElementById("tg-plan-side");
-		box.classList.toggle("is-min", !!floatState.min);
-		box.classList.toggle("is-hidden", !!floatState.hidden);
+		box.classList.toggle("is-min", !!agendaState.min);
+		box.classList.toggle("is-hidden", !!agendaState.hidden);
 		var minBtn = document.getElementById("tg-plan-side-min");
-		minBtn.setAttribute("aria-expanded", floatState.min ? "false" : "true");
+		minBtn.setAttribute("aria-expanded", agendaState.min ? "false" : "true");
 		var tog = document.getElementById("tg-plan-toggle");
-		tog.setAttribute("aria-pressed", floatState.hidden ? "false" : "true");
-		tog.classList.toggle("is-on", !floatState.hidden);
-		clampFloat();
+		tog.setAttribute("aria-pressed", agendaState.hidden ? "false" : "true");
+		tog.classList.toggle("is-on", !agendaState.hidden);
+		clampAgenda();
 	}
 
-	function showFloat() {
-		floatState.hidden = false;
-		floatState.min = false;
-		applyFloat();
-		saveFloat();
+	function showAgenda() {
+		agendaState.hidden = false;
+		agendaState.min = false;
+		applyAgenda();
+		saveAgenda();
 	}
 
-	function initFloat() {
+	function initAgenda() {
 		try {
-			var saved = JSON.parse(localStorage.getItem(LS_PLAN_FLOAT) || "null");
-			if (saved && typeof saved === "object") { $.extend(floatState, saved); }
+			var saved = JSON.parse(localStorage.getItem(LS_PLAN_AGENDA) || "null");
+			if (saved && typeof saved === "object") { $.extend(agendaState, saved); }
 		} catch (e) {}
 
 		var box = document.getElementById("tg-plan-side");
 		var bar = document.getElementById("tg-plan-side-bar");
-		var drag2 = null;
+		var agendaDrag = null;
 
 		bar.addEventListener("pointerdown", function (e) {
-			if (!isFloating() || e.button !== 0 || e.target.closest(".tg-plan-side-btn")) { return; }
+			if (!agendaFloats() || e.button !== 0 || e.target.closest(".tg-plan-side-btn")) { return; }
 			var r = box.getBoundingClientRect();
-			drag2 = { dx: e.clientX - r.left, dy: e.clientY - r.top };
+			agendaDrag = { dx: e.clientX - r.left, dy: e.clientY - r.top };
 			box.classList.add("is-dragging");
 			bar.setPointerCapture(e.pointerId);
 			e.preventDefault();
 		});
 		bar.addEventListener("pointermove", function (e) {
-			if (!drag2) { return; }
-			floatState.x = e.clientX - drag2.dx;
-			floatState.y = e.clientY - drag2.dy;
-			clampFloat();
+			if (!agendaDrag) { return; }
+			agendaState.x = e.clientX - agendaDrag.dx;
+			agendaState.y = e.clientY - agendaDrag.dy;
+			clampAgenda();
 		});
 		function endDrag() {
-			if (!drag2) { return; }
-			drag2 = null;
+			if (!agendaDrag) { return; }
+			agendaDrag = null;
 			box.classList.remove("is-dragging");
-			saveFloat();
+			saveAgenda();
 		}
 		bar.addEventListener("pointerup", endDrag);
 		bar.addEventListener("pointercancel", endDrag);
@@ -1507,32 +1507,32 @@
 		// Double-click the bar to put it back in its corner.
 		bar.addEventListener("dblclick", function (e) {
 			if (e.target.closest(".tg-plan-side-btn")) { return; }
-			floatState.x = null;
-			floatState.y = null;
+			agendaState.x = null;
+			agendaState.y = null;
 			box.style.left = box.style.top = box.style.right = box.style.bottom = "";
-			saveFloat();
+			saveAgenda();
 		});
 
 		document.getElementById("tg-plan-side-min").addEventListener("click", function () {
-			floatState.min = !floatState.min;
-			applyFloat();
-			saveFloat();
+			agendaState.min = !agendaState.min;
+			applyAgenda();
+			saveAgenda();
 		});
 		document.getElementById("tg-plan-side-close").addEventListener("click", function () {
-			floatState.hidden = true;
-			applyFloat();
-			saveFloat();
+			agendaState.hidden = true;
+			applyAgenda();
+			saveAgenda();
 			document.getElementById("tg-plan-toggle").focus();
 		});
 		document.getElementById("tg-plan-toggle").addEventListener("click", function () {
-			floatState.hidden = !floatState.hidden;
-			if (!floatState.hidden) { floatState.min = false; }
-			applyFloat();
-			saveFloat();
+			agendaState.hidden = !agendaState.hidden;
+			if (!agendaState.hidden) { agendaState.min = false; }
+			applyAgenda();
+			saveAgenda();
 		});
 
-		window.addEventListener("resize", clampFloat);
-		applyFloat();
+		window.addEventListener("resize", clampAgenda);
+		applyAgenda();
 	}
 
 	/* ---------- Data ---------- */
@@ -1736,13 +1736,13 @@
 		} catch (e2) {}
 
 		renderPlan();
-		initFloat();
+		initAgenda();
 
 		$("#tg-plan-prev").on("click", function () { loadPlan(shiftMonth(plan.month, -1)); });
 		$("#tg-plan-next").on("click", function () { loadPlan(shiftMonth(plan.month, 1)); });
 		$("#tg-plan-today").on("click", function () {
 			plan.selected = plan.today;
-			if (floatState.hidden || floatState.min) { showFloat(); }
+			if (agendaState.hidden || agendaState.min) { showAgenda(); }
 			var m = plan.today.slice(0, 7);
 			if (m === plan.month) { renderPlan(); } else { loadPlan(m); }
 		});
@@ -1773,7 +1773,7 @@
 			e.stopPropagation();
 			plan.selected = this.getAttribute("data-date");
 			renderPlan();
-			if (floatState.hidden || floatState.min) { showFloat(); }
+			if (agendaState.hidden || agendaState.min) { showAgenda(); }
 		});
 
 		// Empty part of a day: press, optionally drag across days, release.
