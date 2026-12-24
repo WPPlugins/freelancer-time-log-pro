@@ -4,7 +4,7 @@ Tags: time tracking, time tracker, freelancers, calendar, invoicing
 Requires at least: 6.0
 Tested up to: 7.0
 Requires PHP: 7.4
-Stable tag: 1.2.2
+Stable tag: 1.2.3
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -41,7 +41,12 @@ TimeGuard (formerly Freelancer Time Log Pro) is a lightweight time tracker and p
 * Export to Excel (.xlsx) or CSV: everything, per project or per client
 * Delete single entries, a project's logged time, or everything
 
-Suggestions or feature requests? Reach out via https://www.alentejowebdesign.nl/
+= Documentation and support =
+
+* [TimeGuard documentation](https://guardplugins.com/timeguard/)
+* [Suggestions and feature requests](https://guardplugins.com/support/)
+
+TimeGuard is made by Fred van der Meijde, the developer behind [GuardPlugins](https://guardplugins.com/).
 
 == Installation ==
 
@@ -81,6 +86,10 @@ No. The database, option names and text domain are unchanged. Existing entries g
 6. Settings > Calendar: your own types and colours
 
 == Changelog ==
+
+= 1.2.3 =
+* Fixed: the paw next to "Guard says" in the sidebar showed as a broken image on sites that block WordPress's emoji images (Twemoji from s.w.org), for example through a content security policy or a privacy plugin. It is now a built-in icon that needs no external file.
+* Changed: the plugin page, documentation and support links now point to guardplugins.com.
 
 = 1.2.2 =
 * Fixed: since 1.2.1 the admin-bar timer stopped counting and the floating timer no longer appeared on most admin screens. A function of the new agenda panel shared its name with the floating timer's and replaced it; the two are now fully separate.
@@ -152,6 +161,9 @@ No. The database, option names and text domain are unchanged. Existing entries g
 * Initial public release.
 
 == Upgrade Notice ==
+
+= 1.2.3 =
+Small visual fix: no more broken image next to "Guard says" in the sidebar.
 
 = 1.2.2 =
 Important fix: restores the running admin-bar timer and the floating timer, which stopped working in 1.2.1. Please update.

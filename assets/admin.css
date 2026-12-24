@@ -1606,7 +1606,16 @@
 }
 
 .tg-paw {
-	margin-right: 2px;
+	display: inline-flex;
+	align-items: center;
+	margin-right: 3px;
+	vertical-align: -2px;
+	color: var(--tg-blue);
+	transform: rotate(-14deg);
+}
+
+.tg-paw svg {
+	display: block;
 }
 
 /* Collapse the sidebar on narrow screens */

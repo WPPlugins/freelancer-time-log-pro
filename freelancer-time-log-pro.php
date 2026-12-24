@@ -1,13 +1,13 @@
 <?php
 /**
  * Plugin Name: TimeGuard - Freelancer Time Log Pro
- * Plugin URI:  https://www.alentejowebdesign.nl/
+ * Plugin URI:  https://guardplugins.com/products/timeguard/
  * Description: A lightweight and efficient time tracker for freelancers to log, manage, and review working hours, rates and earnings.
- * Version:     1.2.2
+ * Version:     1.2.3
  * Requires at least: 6.0
  * Requires PHP: 7.4
- * Author:      Fred van der Meijde - Alentejo Webdesign
- * Author URI:  https://www.alentejowebdesign.nl/#about-us
+ * Author:      Fred van der Meijde - GuardPlugins
+ * Author URI:  https://guardplugins.com/about/
  * License:     GPLv2 or later
  * License URI: https://www.gnu.org/licenses/gpl-2.0.html
  * Text Domain: freelancer-time-log-pro
@@ -21,7 +21,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 if ( ! defined( 'FRTLP_VERSION' ) ) {
-	define( 'FRTLP_VERSION', '1.2.2' );
+	define( 'FRTLP_VERSION', '1.2.3' );
 }
 
 if ( ! defined( 'FRTLP_FILE' ) ) {
@@ -2432,6 +2432,7 @@ class FRTLP_Time_Tracker {
 			'money'     => '<circle cx="12" cy="12" r="9"/><path d="M15 9.2a3.6 3.6 0 1 0 0 5.6"/><path d="M8 11h5"/><path d="M8 13.5h5"/>',
 			'plus'      => '<path d="M12 5v14"/><path d="M5 12h14"/>',
 			'calendar'  => '<rect x="3" y="4.5" width="18" height="16.5" rx="2.5"/><path d="M3 9.5h18"/><path d="M8 2.5v4"/><path d="M16 2.5v4"/><path d="M7.5 13.5h3"/><path d="M13.5 13.5h3"/><path d="M7.5 17h3"/>',
+			'paw'       => '<g fill="currentColor" stroke="none"><ellipse cx="5.6" cy="10.4" rx="2.1" ry="2.7"/><ellipse cx="9.6" cy="5.9" rx="2.1" ry="2.8"/><ellipse cx="14.6" cy="5.9" rx="2.1" ry="2.8"/><ellipse cx="18.6" cy="10.4" rx="2.1" ry="2.7"/><path d="M12.1 11.6c-2.7 0-5.6 3.5-5.6 6.1 0 1.8 1.3 2.7 2.9 2.7 1.1 0 1.8-.6 2.7-.6s1.6.6 2.7.6c1.6 0 2.9-.9 2.9-2.7 0-2.6-2.9-6.1-5.6-6.1z"/></g>',
 			'left'      => '<path d="m15 18-6-6 6-6"/>',
 			'right'     => '<path d="m9 18 6-6-6-6"/>',
 		);
@@ -2535,7 +2536,7 @@ class FRTLP_Time_Tracker {
 		echo '</div>'; // .tg-side-inner
 
 		// Guard quote card, below the sidebar.
-		echo '<div class="tg-side-quote-out"><strong><span class="tg-paw">&#128062;</span> ' . esc_html__( 'Guard says:', 'freelancer-time-log-pro' ) . '</strong> <em>' . esc_html__( 'Track it, or it never happened.', 'freelancer-time-log-pro' ) . '</em></div>';
+		echo '<div class="tg-side-quote-out"><strong><span class="tg-paw" aria-hidden="true">' . $this->icon( 'paw', 15 ) . '</span> ' . esc_html__( 'Guard says:', 'freelancer-time-log-pro' ) . '</strong> <em>' . esc_html__( 'Track it, or it never happened.', 'freelancer-time-log-pro' ) . '</em></div>';
 
 		echo '</aside>';
 
